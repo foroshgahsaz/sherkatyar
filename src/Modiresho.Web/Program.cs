@@ -11,7 +11,13 @@ using Modiresho.Web.Workspace;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents(options =>
+    {
+        if (builder.Environment.IsDevelopment())
+        {
+            options.DetailedErrors = true;
+        }
+    });
 
 builder.Services.AddFluentUIComponents();
 builder.Services.AddCascadingAuthenticationState();
