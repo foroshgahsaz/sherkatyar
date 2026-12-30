@@ -359,11 +359,14 @@
                         _assetCode.Trim(),
                         _assetName.Trim(),
                         _assetCategoryId > 0 ? _assetCategoryId : null,
+                        null,
                         _assetLocation,
                         _assetBrand,
                         _assetSerial,
                         _assetPurchaseDate,
-                        _assetPrice);
+                        _assetPrice,
+                        null,
+                        null);
                     break;
 
                 case Modiresho.Web.Workspace.NewRequestKind.Personnel:
@@ -378,7 +381,9 @@
                         _employeeName.Trim(),
                         _employeeUnitId > 0 ? _employeeUnitId : null,
                         _employeeJobTitle,
-                        string.IsNullOrWhiteSpace(_employeeHireDate) ? "۱۴۰۴/۰۱/۰۱" : _employeeHireDate.Trim());
+                        string.IsNullOrWhiteSpace(_employeeHireDate) ? "۱۴۰۴/۰۱/۰۱" : _employeeHireDate.Trim(),
+                        null,
+                        null);
                     break;
             }
 
