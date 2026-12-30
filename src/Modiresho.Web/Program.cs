@@ -53,7 +53,6 @@ builder.Services.AddDbContext<ModireshoDbContext>(options =>
     }
 });
 
-builder.Services.AddScoped<LoginService>();
 builder.Services.AddScoped<CurrentUserService>();
 builder.Services.AddScoped<WorkspaceService>();
 builder.Services.AddScoped<LeaveWorkflowService>();
@@ -98,6 +97,8 @@ if (!app.Environment.IsDevelopment())
 
 app.UseStaticFiles();
 app.UseAntiforgery();
+
+app.MapAuthEndpoints();
 
 app.MapGet("/api/files/{id:int}", async (int id, FileStorageService files, CancellationToken ct) =>
 {

@@ -1,16 +1,16 @@
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using Modiresho.Web.Data;
+using Modiresho.Web.Data.Entities;
 
 namespace Modiresho.Web.Auth;
 
-public sealed class LoginService(
-    ModireshoDbContext db,
-    IHttpContextAccessor httpContextAccessor,
-    HttpContextAuthenticationStateProvider authenticationStateProvider)
+public sealed class LoginService
 {
-    public async Task<(bool Success, string? Error)> SignInAsync(string username, string password, CancellationToken cancellationToken = default)
+    public static async Task<(AppUser? User, string? Error)> ValidateCredentialsAsync(
+        ModireshoDbContext db,
+        string username,
+        string password,
+        CancellationToken cancellationToken = default)
     {
         var normalized = username.Trim().ToLowerInvariant();
         var user = await db.Users.AsNoTracking()
@@ -18,36 +18,9 @@ public sealed class LoginService(
 
         if (user is null || !PasswordHasher.Verify(password, user.PasswordHash))
         {
-            return (false, "نام کاربری یا رمز عبور نادرست است.");
+            return (null, "نام کاربری یا رمز عبور نادرست است.");
         }
 
-        var principal = AuthClaims.CreatePrincipal(user);
-        var http = httpContextAccessor.HttpContext;
-        if (http is null)
-        {
-            return (false, "خطای داخلی احراز هویت.");
-        }
-
-        await http.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            principal,
-            new AuthenticationProperties
-            {
-                IsPersistent = true,
-                ExpiresUtc = DateTimeOffset.UtcNow.AddDays(14),
-            });
-
-        authenticationStateProvider.NotifyChanged();
-        return (true, null);
-    }
-
-    public async Task SignOutAsync()
-    {
-        var http = httpContextAccessor.HttpContext;
-        if (http is not null)
-        {
-            await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            authenticationStateProvider.NotifyChanged();
-        }
+        return (user, null);
     }
 }
