@@ -481,11 +481,15 @@
         {
             var file = _pendingAssetFile;
             await using var stream = file.OpenReadStream(15 * 1024 * 1024);
-            var (imported, skipped, message) = await AssetImport.ImportAsync(stream, file.Name);
+            var (_, _, message) = await AssetImport.ImportAsync(stream, file.Name);
             _assetMessage = message;
             _pendingAssetFile = null;
             _assetImportFileName = null;
             await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _assetMessage = $"خطا در ورود فایل: {ex.Message}";
         }
         finally
         {
