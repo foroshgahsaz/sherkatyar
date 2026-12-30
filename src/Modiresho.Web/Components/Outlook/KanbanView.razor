@@ -7,8 +7,8 @@
 
 <div class="kanban-root">
     <div class="kanban-toolbar">
+        <button type="button" class="detail-pane-btn primary" @onclick="OpenCreateDefault">ایجاد وظیفه</button>
         <h2>@(_board?.Name ?? "برد وظایف")</h2>
-        <button type="button" class="detail-pane-btn primary" @onclick="() => _showCreate = true">وظیفه جدید</button>
     </div>
 
     @if (_board is null)
@@ -21,15 +21,21 @@
             @foreach (var column in _board.Columns.OrderBy(c => c.SortOrder))
             {
                 var cards = _tasks.Where(t => t.ColumnId == column.Id).ToList();
-                <section class="kanban-column">
+                var columnLocked = IsReadOnlyColumn(column);
+                <section class="kanban-column @(columnLocked ? "kanban-column--locked" : null)">
                     <header class="kanban-column-header">
                         <span>@column.Title</span>
                         <span class="kanban-count">@cards.Count@(column.WipLimit is int limit ? $"/{limit}" : "")</span>
+                        @if (!columnLocked)
+                        {
+                            <button type="button" class="kanban-column-add" title="افزودن به این ستون" @onclick="() => OpenCreateInColumn(column.Id)">+</button>
+                        }
                     </header>
                     <div class="kanban-cards">
                         @foreach (var task in cards)
                         {
-                            <article class="kanban-card priority-@task.Priority.ToString().ToLowerInvariant()" @onclick="() => SelectTaskAsync(task)">
+                            var taskLocked = IsReadOnlyColumnId(task.ColumnId);
+                            <article class="kanban-card priority-@task.Priority.ToString().ToLowerInvariant() @(taskLocked ? "kanban-card--locked" : null)" @onclick="() => SelectTaskAsync(task)">
                                 <div class="kanban-card-top">
                                     <h3>@task.Title</h3>
                                     <span class="kanban-priority-tag">@PriorityLabel(task.Priority)</span>
@@ -45,21 +51,28 @@
                                         <span class="kanban-due">@task.DueDateShamsi</span>
                                     }
                                 </footer>
-                                <div class="kanban-card-actions" @onclick:stopPropagation="true">
-                                    @if (_nextColumnId(task) is int next)
-                                    {
-                                        <button type="button" title="ستون بعد" @onclick="() => MoveAsync(task.Id, next)">◀</button>
-                                    }
-                                    @if (_prevColumnId(task) is int prev)
-                                    {
-                                        <button type="button" title="ستون قبل" @onclick="() => MoveAsync(task.Id, prev)">▶</button>
-                                    }
-                                </div>
+                                @if (!taskLocked)
+                                {
+                                    <div class="kanban-card-actions" @onclick:stopPropagation="true">
+                                        @if (_nextColumnId(task) is int next)
+                                        {
+                                            <button type="button" title="ستون بعد" @onclick="() => MoveAsync(task.Id, next)">◀</button>
+                                        }
+                                        @if (_prevColumnId(task) is int prev)
+                                        {
+                                            <button type="button" title="ستون قبل" @onclick="() => MoveAsync(task.Id, prev)">▶</button>
+                                        }
+                                    </div>
+                                }
                             </article>
                         }
                         @if (cards.Count == 0)
                         {
-                            <p class="kanban-empty">کارت جدید با «وظیفه جدید» اضافه کنید.</p>
+                            <p class="kanban-empty">
+                                @(columnLocked
+                                    ? "کارت‌های تمام‌شده اینجا نمایش داده می‌شوند."
+                                    : "با دکمه + یا «ایجاد وظیفه» کارت اضافه کنید.")
+                            </p>
                         }
                     </div>
                 </section>
@@ -70,22 +83,26 @@
     @if (_selected is not null && _board is not null)
     {
         <div class="kanban-detail dialog-overlay" @onclick="() => _selected = null">
-            <div class="task-sheet" @onclick:stopPropagation="true">
+            <div class="task-sheet @(_selectedReadOnly ? "task-sheet--readonly" : null)" @onclick:stopPropagation="true">
                 <header class="task-sheet-header">
                     <h2>مشخصات وظیفه</h2>
                     <span class="task-sheet-pill">@PriorityLabel(_selected.Priority)</span>
                 </header>
+                @if (_selectedReadOnly)
+                {
+                    <p class="task-sheet-readonly-hint">این وظیفه در مرحله بازبینی یا انجام‌شده است و قابل ویرایش نیست.</p>
+                }
 
                 <div class="task-sheet-body">
                     <label class="task-sheet-field">
                         <span>عنوان فعالیت</span>
-                        <input type="text" @bind="_selected.Title" />
+                        <input type="text" @bind="_selected.Title" disabled="@_selectedReadOnly" />
                     </label>
 
                     <div class="task-sheet-toolbar">
                         <label class="task-sheet-inline">
                             <span>مسئول</span>
-                            <select @bind="_selected.AssigneeEmployeeId">
+                            <select @bind="_selected.AssigneeEmployeeId" disabled="@_selectedReadOnly">
                                 <option value="">—</option>
                                 @foreach (var employee in _employees)
                                 {
@@ -95,16 +112,23 @@
                         </label>
                         <label class="task-sheet-inline">
                             <span>لیست بورد</span>
-                            <select @bind="_selected.ColumnId">
-                                @foreach (var column in _board.Columns.OrderBy(c => c.SortOrder))
-                                {
-                                    <option value="@column.Id">@column.Title</option>
-                                }
-                            </select>
+                            @if (_selectedReadOnly)
+                            {
+                                <span class="task-sheet-static">@ColumnTitle(_selected.ColumnId)</span>
+                            }
+                            else
+                            {
+                                <select @bind="_selected.ColumnId">
+                                    @foreach (var column in WritableColumns())
+                                    {
+                                        <option value="@column.Id">@column.Title</option>
+                                    }
+                                </select>
+                            }
                         </label>
                         <label class="task-sheet-inline">
                             <span>موعد</span>
-                            <ShamsiDateInput Compact="true" @bind-Value="_selected.DueDateShamsi" />
+                            <ShamsiDateInput Compact="true" @bind-Value="_selected.DueDateShamsi" Disabled="@_selectedReadOnly" />
                         </label>
                     </div>
 
@@ -120,12 +144,15 @@
                             @foreach (var item in _checklist)
                             {
                                 <li>
-                                    <input type="checkbox" @bind="item.Done" @bind:after="OnChecklistChanged" />
-                                    <input type="text" @bind="item.Text" placeholder="عنوان آیتم" />
+                                    <input type="checkbox" @bind="item.Done" @bind:after="OnChecklistChanged" disabled="@_selectedReadOnly" />
+                                    <input type="text" @bind="item.Text" placeholder="عنوان آیتم" disabled="@_selectedReadOnly" />
                                 </li>
                             }
                         </ul>
-                        <button type="button" class="task-link-btn" @onclick="AddChecklistItem">+ افزودن آیتم</button>
+                        @if (!_selectedReadOnly)
+                        {
+                            <button type="button" class="task-link-btn" @onclick="AddChecklistItem">+ افزودن آیتم</button>
+                        }
                     </div>
 
                     <div class="task-sheet-block task-report-block">
@@ -140,17 +167,20 @@
                                 <p>@entry.Text</p>
                             </article>
                         }
-                        <textarea class="task-report-compose" rows="3" @bind="_newReportText" placeholder="درج گزارش یا نظر شما…"></textarea>
-                        <div class="task-report-actions">
-                            <label class="task-attach-btn">
-                                پیوست
-                                <InputFile OnChange="OnTaskFileAsync" />
-                            </label>
-                            @if (_attachments.Count > 0)
-                            {
-                                <span class="task-attach-count">@_attachments.Count فایل</span>
-                            }
-                        </div>
+                        @if (!_selectedReadOnly)
+                        {
+                            <textarea class="task-report-compose" rows="3" @bind="_newReportText" placeholder="درج گزارش یا نظر شما…"></textarea>
+                            <div class="task-report-actions">
+                                <label class="task-attach-btn">
+                                    پیوست
+                                    <InputFile OnChange="OnTaskFileAsync" />
+                                </label>
+                                @if (_attachments.Count > 0)
+                                {
+                                    <span class="task-attach-count">@_attachments.Count فایل</span>
+                                }
+                            </div>
+                        }
                         <ul class="kanban-attachments">
                             @foreach (var file in _attachments)
                             {
@@ -161,13 +191,16 @@
 
                     <label class="task-sheet-field">
                         <span>شرح تکمیلی</span>
-                        <textarea rows="2" @bind="_selected.Description"></textarea>
+                        <textarea rows="2" @bind="_selected.Description" disabled="@_selectedReadOnly"></textarea>
                     </label>
                 </div>
 
                 <footer class="task-sheet-footer">
                     <button type="button" class="task-btn task-btn-ghost" @onclick="() => _selected = null">بستن</button>
-                    <button type="button" class="task-btn task-btn-primary" @onclick="SaveSelectedAsync">ذخیره</button>
+                    @if (!_selectedReadOnly)
+                    {
+                        <button type="button" class="task-btn task-btn-primary" @onclick="SaveSelectedAsync">ذخیره</button>
+                    }
                 </footer>
             </div>
         </div>
@@ -184,7 +217,7 @@
                     <label class="dialog-field">
                         <span>ستون</span>
                         <select @bind="_newColumnId">
-                            @foreach (var column in _board.Columns.OrderBy(c => c.SortOrder))
+                            @foreach (var column in WritableColumns())
                             {
                                 <option value="@column.Id">@column.Title</option>
                             }
@@ -220,6 +253,7 @@
     private string _newReportText = "";
     private List<KanbanTaskAttachment> _attachments = [];
     private bool _showCreate;
+    private bool _selectedReadOnly;
     private string _newTitle = "";
     private string _newDescription = "";
     private int _newColumnId;
@@ -235,9 +269,9 @@
             return;
         }
 
-        if (_newColumnId == 0)
+        if (_newColumnId == 0 || !WritableColumns().Any(c => c.Id == _newColumnId))
         {
-            _newColumnId = _board.Columns.OrderBy(c => c.SortOrder).First().Id;
+            _newColumnId = WritableColumns().FirstOrDefault()?.Id ?? _board.Columns.OrderBy(c => c.SortOrder).First().Id;
         }
 
         _tasks = (await Kanban.GetTasksAsync(_board.Id)).ToList();
@@ -251,6 +285,11 @@
 
     private int? _prevColumnId(KanbanTask task)
     {
+        if (IsReadOnlyColumnId(task.ColumnId))
+        {
+            return null;
+        }
+
         var ordered = _board!.Columns.OrderBy(c => c.SortOrder).ToList();
         var index = ordered.FindIndex(c => c.Id == task.ColumnId);
         return index > 0 ? ordered[index - 1].Id : null;
@@ -258,9 +297,38 @@
 
     private int? _nextColumnId(KanbanTask task)
     {
+        if (IsReadOnlyColumnId(task.ColumnId))
+        {
+            return null;
+        }
+
         var ordered = _board!.Columns.OrderBy(c => c.SortOrder).ToList();
         var index = ordered.FindIndex(c => c.Id == task.ColumnId);
         return index >= 0 && index < ordered.Count - 1 ? ordered[index + 1].Id : null;
+    }
+
+    private bool IsReadOnlyColumn(KanbanColumn column) => KanbanColumnRules.IsReadOnlyColumn(column);
+
+    private bool IsReadOnlyColumnId(int columnId) =>
+        _board?.Columns.FirstOrDefault(c => c.Id == columnId) is { } column && IsReadOnlyColumn(column);
+
+    private IEnumerable<KanbanColumn> WritableColumns() =>
+        _board?.Columns.OrderBy(c => c.SortOrder).Where(c => !IsReadOnlyColumn(c)) ?? [];
+
+    private string ColumnTitle(int columnId) =>
+        _board?.Columns.FirstOrDefault(c => c.Id == columnId)?.Title ?? "—";
+
+    private void OpenCreateDefault() => OpenCreateInColumn(WritableColumns().FirstOrDefault()?.Id ?? 0);
+
+    private void OpenCreateInColumn(int columnId)
+    {
+        if (columnId == 0 || IsReadOnlyColumnId(columnId))
+        {
+            return;
+        }
+
+        _newColumnId = columnId;
+        _showCreate = true;
     }
 
     private async Task MoveAsync(int taskId, int columnId)
@@ -280,6 +348,7 @@
         _attachments = (await Kanban.GetAttachmentsAsync(task.Id)).ToList();
         _reportLog = KanbanReportLog.Parse(task.WorkReportLogJson);
         _newReportText = "";
+        _selectedReadOnly = IsReadOnlyColumnId(task.ColumnId);
         _selected = new KanbanTask
         {
             Id = task.Id,
@@ -337,7 +406,7 @@
 
     private async Task SaveSelectedAsync()
     {
-        if (_selected is null)
+        if (_selected is null || _selectedReadOnly)
         {
             return;
         }

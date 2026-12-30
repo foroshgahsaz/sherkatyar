@@ -40,10 +40,13 @@
             }
         </div>
         <div class="toolbar toolbar--slim">
-            <button type="button" class="btn-new-mail" @onclick="OpenNewRequestDialog">
-                <FluentIcon Value="@(new Icons.Regular.Size20.Edit())" Color="Color.Custom" CustomColor="#ffffff" />
-                @NewRequestButtonLabel
-            </button>
+            @if (ShowPrimaryAction)
+            {
+                <button type="button" class="btn-new-mail" @onclick="OpenNewRequestDialog">
+                    <FluentIcon Value="@(new Icons.Regular.Size20.Edit())" Color="Color.Custom" CustomColor="#ffffff" />
+                    @PrimaryActionLabel
+                </button>
+            }
         </div>
     </div>
 
@@ -96,7 +99,13 @@
             @if (_folderKey != "tasks")
             {
             <div class="list-header-controls">
-                <div class="list-controls-right">
+                <div class="list-header-folder">
+                    <span class="ctrl icon-muted">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Star())" />
+                        @_folderTitle
+                    </span>
+                </div>
+                <div class="list-controls-toolbar">
                     <span class="ctrl">
                         <FluentIcon Value="@(new Icons.Regular.Size16.ArrowSortDownLines())" />
                         بر اساس تاریخ
@@ -104,19 +113,6 @@
                     <span class="ctrl">
                         <FluentIcon Value="@(new Icons.Regular.Size16.Filter())" />
                         فیلتر کردن
-                    </span>
-                    <span class="ctrl">
-                        <FluentIcon Value="@(new Icons.Regular.Size16.ArrowExport())" />
-                        جابجا شدن به
-                    </span>
-                </div>
-                <div>
-                    <span class="ctrl icon-muted">
-                        <FluentIcon Value="@(new Icons.Regular.Size16.Star())" />
-                        @_folderTitle
-                    </span>
-                    <span style="margin-right: 15px;">
-                        <FluentIcon Value="@(new Icons.Regular.Size16.CheckboxUnchecked())" />
                     </span>
                 </div>
             </div>
@@ -325,12 +321,26 @@
         ("بیشتر", new Icons.Regular.Size20.Apps(), "groups"),
     ];
 
-    private string NewRequestButtonLabel => _newRequestKind switch
+    private bool ShowPrimaryAction =>
+        _folderKey != "tasks"
+        && !_folderKey.StartsWith("custom-", StringComparison.Ordinal)
+        && _folderKey is not ("archive" or "groups" or "sent" or "junk" or "drafts" or "trash");
+
+    private string PrimaryActionLabel => _folderKey switch
     {
-        Modiresho.Web.Workspace.NewRequestKind.PettyCash => "هزینه تنخواه جدید",
-        Modiresho.Web.Workspace.NewRequestKind.Asset => "ثبت اموال",
-        Modiresho.Web.Workspace.NewRequestKind.Personnel => "پرسنل جدید",
-        _ => "درخواست مرخصی",
+        "petty" => "درخواست هزینه تنخواه",
+        "assets" => "ثبت اموال جدید",
+        "personnel" => "ایجاد پرسنل جدید",
+        "leave" => "درخواست مرخصی",
+        "inbox" or "pending" => "ثبت درخواست جدید",
+        "team" => "ثبت رویداد تیمی",
+        _ => _newRequestKind switch
+        {
+            Modiresho.Web.Workspace.NewRequestKind.PettyCash => "درخواست هزینه تنخواه",
+            Modiresho.Web.Workspace.NewRequestKind.Asset => "ثبت اموال جدید",
+            Modiresho.Web.Workspace.NewRequestKind.Personnel => "ایجاد پرسنل جدید",
+            _ => "درخواست مرخصی",
+        },
     };
 
     protected override async Task OnInitializedAsync()
