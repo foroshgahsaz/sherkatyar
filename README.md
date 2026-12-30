@@ -9,10 +9,30 @@
 
 ## اجرا
 
+از **ریشه ریپو** (پیشنهادی):
+
+```bash
+./run-dev.sh
+```
+
+ویندوز (CMD یا Git Bash):
+
+```bat
+run-dev.bat
+```
+
+یا دستی:
+
 ```bash
 cd src/Modiresho.Web
 rm -f modiresho.db   # بعد از هر تغییر بزرگ schema
 dotnet run --launch-profile http
+```
+
+از ریشه بدون اسکریپت:
+
+```bash
+dotnet run --project src/Modiresho.Web --launch-profile http
 ```
 
 مرورگر: `http://localhost:5291` — صفحه ورود.
