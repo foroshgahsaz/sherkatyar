@@ -5,7 +5,10 @@ using Modiresho.Web.Data;
 
 namespace Modiresho.Web.Auth;
 
-public sealed class LoginService(ModireshoDbContext db, IHttpContextAccessor httpContextAccessor)
+public sealed class LoginService(
+    ModireshoDbContext db,
+    IHttpContextAccessor httpContextAccessor,
+    HttpContextAuthenticationStateProvider authenticationStateProvider)
 {
     public async Task<(bool Success, string? Error)> SignInAsync(string username, string password, CancellationToken cancellationToken = default)
     {
@@ -34,6 +37,7 @@ public sealed class LoginService(ModireshoDbContext db, IHttpContextAccessor htt
                 ExpiresUtc = DateTimeOffset.UtcNow.AddDays(14),
             });
 
+        authenticationStateProvider.NotifyChanged();
         return (true, null);
     }
 
@@ -43,6 +47,7 @@ public sealed class LoginService(ModireshoDbContext db, IHttpContextAccessor htt
         if (http is not null)
         {
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            authenticationStateProvider.NotifyChanged();
         }
     }
 }
