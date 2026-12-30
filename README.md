@@ -9,12 +9,29 @@
 
 ## اجرای توسعه
 
-```bash
-cd src/Modiresho.Web
-dotnet run
+شما باید داخل پوشه پروژه وب باشید (یا از اسکریپت ریشه استفاده کنید).
+
+**ویندوز (CMD):** دوبار کلیک روی `run-dev.bat` یا:
+
+```bat
+cd /d E:\sherkatyar\src\Modiresho.Web
+dotnet run --launch-profile http
 ```
 
-مرورگر: آدرسی که در کنسول نمایش داده می‌شود (معمولاً `https://localhost:7xxx`).
+**Git Bash / لینوکس:**
+
+```bash
+cd /e/sherkatyar/src/Modiresho.Web   # نه sherkatyar\src — در Bash از / استفاده کنید
+dotnet run --launch-profile http
+```
+
+**از ریشه ریپو (هر سیستم‌عامل):**
+
+```bash
+dotnet run --project src/Modiresho.Web --launch-profile http
+```
+
+مرورگر: **http://localhost:5291**
 
 ## ساختار
 
