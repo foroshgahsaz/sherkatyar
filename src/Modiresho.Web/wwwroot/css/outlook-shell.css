@@ -108,6 +108,7 @@
 
 .modiresho-outlook .toolbar--slim {
     justify-content: flex-end;
+    min-height: 44px;
 }
 
 .modiresho-outlook .folder-item--new {
@@ -290,13 +291,17 @@
     flex-shrink: 0;
 }
 
-.modiresho-outlook .list-controls-right {
+.modiresho-outlook .list-header-folder {
+    margin-inline-end: auto;
+}
+
+.modiresho-outlook .list-controls-toolbar {
     display: flex;
     gap: 15px;
     align-items: center;
 }
 
-.modiresho-outlook .list-controls-right .ctrl {
+.modiresho-outlook .list-controls-toolbar .ctrl {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -736,6 +741,48 @@
     display: flex;
     flex-direction: column;
     direction: rtl;
+}
+
+.modiresho-outlook .kanban-column--locked {
+    opacity: 0.92;
+}
+
+.modiresho-outlook .kanban-column-header {
+    gap: 6px;
+}
+
+.modiresho-outlook .kanban-column-add {
+    margin-inline-start: auto;
+    border: 1px solid #c8c6c4;
+    background: #ffffff;
+    border-radius: 4px;
+    width: 26px;
+    height: 26px;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    color: #0067b8;
+    font-family: inherit;
+}
+
+.modiresho-outlook .kanban-card--locked {
+    cursor: default;
+}
+
+.task-sheet-readonly-hint {
+    margin: 0;
+    padding: 10px 24px;
+    background: #fff4ce;
+    color: #323130;
+    font-size: 12px;
+    border-bottom: 1px solid #fde7a0;
+}
+
+.task-sheet-static {
+    padding: 8px 10px;
+    background: #f3f2f1;
+    border-radius: 6px;
+    font-size: 13px;
 }
 
 .modiresho-outlook .kanban-toolbar {

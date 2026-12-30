@@ -46,6 +46,13 @@ public sealed class KanbanService(ModireshoDbContext db, CurrentUserService curr
             unitId = await db.Employees.Where(e => e.Id == employeeId).Select(e => e.OrganizationalUnitId).FirstOrDefaultAsync(cancellationToken);
         }
 
+        var column = await db.KanbanColumns.AsNoTracking().FirstOrDefaultAsync(c => c.Id == columnId, cancellationToken)
+            ?? throw new InvalidOperationException("ستون یافت نشد.");
+        if (KanbanColumnRules.IsReadOnlyColumn(column))
+        {
+            throw new InvalidOperationException("وظیفه جدید فقط در ستون‌های فعال قابل ثبت است.");
+        }
+
         var task = new KanbanTask
         {
             BoardId = boardId,
@@ -74,6 +81,19 @@ public sealed class KanbanService(ModireshoDbContext db, CurrentUserService curr
             throw new UnauthorizedAccessException("اجازه جابه‌جایی این کارت را ندارید.");
         }
 
+        var columns = await db.KanbanColumns.AsNoTracking()
+            .Where(c => c.BoardId == task.BoardId)
+            .ToListAsync(cancellationToken);
+        if (KanbanColumnRules.IsReadOnlyColumnId(columns, task.ColumnId))
+        {
+            throw new InvalidOperationException("کارت در بازبینی یا انجام‌شده قابل جابه‌جایی نیست.");
+        }
+
+        if (!await db.KanbanColumns.AnyAsync(c => c.Id == targetColumnId && c.BoardId == task.BoardId, cancellationToken))
+        {
+            throw new InvalidOperationException("ستون مقصد نامعتبر است.");
+        }
+
         task.ColumnId = targetColumnId;
         task.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
@@ -87,6 +107,19 @@ public sealed class KanbanService(ModireshoDbContext db, CurrentUserService curr
         if (!CanEditTask(task))
         {
             throw new UnauthorizedAccessException("اجازه ویرایش این کارت را ندارید.");
+        }
+
+        var columns = await db.KanbanColumns.AsNoTracking()
+            .Where(c => c.BoardId == task.BoardId)
+            .ToListAsync(cancellationToken);
+        if (KanbanColumnRules.IsReadOnlyColumnId(columns, task.ColumnId))
+        {
+            throw new InvalidOperationException("وظیفه در بازبینی یا انجام‌شده فقط خواندنی است.");
+        }
+
+        if (model.ColumnId != task.ColumnId && KanbanColumnRules.IsReadOnlyColumnId(columns, model.ColumnId))
+        {
+            throw new InvalidOperationException("انتقال به ستون بازبینی/انجام‌شده فقط با دکمه جابه‌جایی کارت انجام می‌شود.");
         }
 
         task.Title = model.Title;

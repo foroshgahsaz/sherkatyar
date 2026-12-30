@@ -7,8 +7,9 @@
                value="@Value"
                placeholder="@Placeholder"
                readonly
+               disabled="@Disabled"
                @onclick="OpenPopup" />
-        <button type="button" class="shamsi-date-btn" title="انتخاب تاریخ" @onclick="OpenPopup">📅</button>
+        <button type="button" class="shamsi-date-btn" title="انتخاب تاریخ" disabled="@Disabled" @onclick="OpenPopup">📅</button>
     </label>
     @if (_open)
     {
@@ -56,6 +57,8 @@
     [Parameter] public string Placeholder { get; set; } = "۱۴۰۴/۰۱/۰۱";
 
     [Parameter] public bool Compact { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
 
     private static readonly string[] Weekdays = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
 
@@ -124,6 +127,11 @@
 
     private void OpenPopup()
     {
+        if (Disabled)
+        {
+            return;
+        }
+
         SyncCalendarMonth();
         _open = true;
     }
