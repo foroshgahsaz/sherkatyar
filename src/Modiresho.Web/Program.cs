@@ -65,6 +65,9 @@ builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<AdminManagementService>();
 builder.Services.AddScoped<KanbanService>();
 builder.Services.AddSingleton<QrCodeService>();
+builder.Services.Configure<BackupOptions>(builder.Configuration.GetSection(BackupOptions.SectionName));
+builder.Services.AddSingleton<BackupService>();
+builder.Services.AddHostedService<PeriodicBackupBackgroundService>();
 
 var app = builder.Build();
 
@@ -99,6 +102,7 @@ app.UseStaticFiles();
 app.UseAntiforgery();
 
 app.MapAuthEndpoints();
+app.MapBackupEndpoints();
 
 app.MapGet("/api/files/{id:int}", async (int id, FileStorageService files, CancellationToken ct) =>
 {

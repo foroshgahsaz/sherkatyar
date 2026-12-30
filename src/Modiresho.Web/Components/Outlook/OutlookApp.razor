@@ -2,7 +2,6 @@
 @inject Modiresho.Web.Workspace.WorkspaceService Workspace
 @inject Modiresho.Web.Workspace.LeaveWorkflowService LeaveWorkflow
 @inject Modiresho.Web.Auth.CurrentUserService CurrentUser
-@inject Modiresho.Web.Auth.LoginService Login
 @inject NavigationManager Navigation
 
 <div class="modiresho-outlook">
@@ -459,11 +458,8 @@
         _folderTitle = Workspace.GetFolderTitle(_folderKey);
     }
 
-    private async Task LogoutAsync()
-    {
-        await Login.SignOutAsync();
-        Navigation.NavigateTo("/login", true);
-    }
+    private void LogoutAsync() =>
+        Navigation.NavigateTo("/auth/logout", forceLoad: true);
 
     private static Icon GetFolderIcon(string key) => key switch
     {
