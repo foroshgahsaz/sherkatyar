@@ -95,7 +95,9 @@
             }
         </aside>
 
-        <main class="content-area">
+        <main class="content-area @(_folderKey == "tasks" ? "content-area--kanban" : null)">
+            @if (_folderKey != "tasks")
+            {
             <div class="list-header-controls">
                 <div class="list-controls-right">
                     <span class="ctrl">
@@ -121,10 +123,13 @@
                     </span>
                 </div>
             </div>
+            }
 
             @if (_folderKey == "tasks")
             {
-                <KanbanView />
+                <div class="kanban-host">
+                    <KanbanView />
+                </div>
             }
             else
             {
