@@ -7,7 +7,7 @@
 <div class="modiresho-outlook">
     <header class="top-bar">
         <div class="top-bar-right">
-            <span class="logo">مدیرشو</span>
+            <span class="logo">@AppBranding.ProductName</span>
             <span class="top-bar-link">@(CurrentUser.DisplayName ?? "کاربر")</span>
             @if (CurrentUser.CanManageAdmin)
             {
@@ -75,7 +75,7 @@
 
         <aside class="sidebar-right">
             <div class="account-name">
-                <span>modiresho@company.local</span>
+                <span>@AppBranding.SidebarAccountLabel</span>
                 <FluentIcon Value="@(new Icons.Regular.Size16.ChevronDown())" />
             </div>
             @foreach (var folder in _folders)

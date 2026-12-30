@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Modiresho.Web;
 using Modiresho.Web.Data;
 
 namespace Modiresho.Web.Services;
@@ -29,8 +30,9 @@ public sealed partial class BackupService(
     public IReadOnlyList<BackupInfo> ListBackups()
     {
         Directory.CreateDirectory(BackupRoot);
-        return Directory.EnumerateFiles(BackupRoot, "modiresho-backup-*.zip")
+        return Directory.EnumerateFiles(BackupRoot, "*.zip")
             .Select(path => new FileInfo(path))
+            .Where(f => SafeBackupName.IsMatch(f.Name))
             .OrderByDescending(f => f.LastWriteTimeUtc)
             .Select(f => new BackupInfo(f.Name, f.Length, f.LastWriteTimeUtc))
             .ToList();
@@ -41,15 +43,23 @@ public sealed partial class BackupService(
         Directory.CreateDirectory(BackupRoot);
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var fileName = automatic
-            ? $"modiresho-backup-auto-{stamp}.zip"
-            : $"modiresho-backup-{stamp}.zip";
+            ? $"{AppBranding.BackupFilePrefix}-auto-{stamp}.zip"
+            : $"{AppBranding.BackupFilePrefix}-{stamp}.zip";
         var zipPath = Path.Combine(BackupRoot, fileName);
 
-        var workDir = Path.Combine(Path.GetTempPath(), "modiresho-backup-" + Guid.NewGuid().ToString("N"));
+        var workDir = Path.Combine(Path.GetTempPath(), "sherkatyar-backup-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDir);
 
         try
         {
+            await using (var scope = scopeFactory.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ModireshoDbContext>();
+                await db.Database.CloseConnectionAsync();
+            }
+
+            SqliteConnection.ClearAllPools();
+
             var dbTarget = Path.Combine(workDir, "modiresho.db");
             await SnapshotDatabaseAsync(dbTarget, cancellationToken);
 
@@ -86,7 +96,7 @@ public sealed partial class BackupService(
 
     public async Task<(bool Success, string Message)> RestoreAsync(Stream zipStream, CancellationToken cancellationToken = default)
     {
-        var workDir = Path.Combine(Path.GetTempPath(), "modiresho-restore-" + Guid.NewGuid().ToString("N"));
+        var workDir = Path.Combine(Path.GetTempPath(), "sherkatyar-restore-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDir);
 
         try
@@ -238,7 +248,7 @@ public sealed partial class BackupService(
         }
     }
 
-    [GeneratedRegex(@"^modiresho-backup(?:-auto)?-\d{8}-\d{6}\.zip$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:modiresho|sherkatyar)-backup(?:-auto)?-\d{8}-\d{6}\.zip$", RegexOptions.CultureInvariant)]
     private static partial Regex SafeBackupFileNameRegex();
 }
 
