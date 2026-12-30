@@ -9,17 +9,22 @@ namespace Modiresho.Web.Services;
 
 public sealed class AssetImportService(ModireshoDbContext db, AssetDomainService assets)
 {
-    public Task<(int Imported, int Skipped, string Message)> ImportAsync(Stream stream, string fileName, CancellationToken ct = default)
+    public async Task<(int Imported, int Skipped, string Message)> ImportAsync(Stream stream, string fileName, CancellationToken ct = default)
     {
+        // BrowserFileStream only allows async reads; buffer once then parse.
+        await using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        buffer.Position = 0;
+
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
         var rows = ext switch
         {
-            ".xlsx" or ".xlsm" => ReadExcel(stream),
-            ".csv" or ".txt" => ReadCsv(stream),
+            ".xlsx" or ".xlsm" => ReadExcel(buffer),
+            ".csv" or ".txt" => await ReadCsvAsync(buffer, ct),
             _ => throw new InvalidOperationException("فرمت مجاز: xlsx یا csv"),
         };
 
-        return ImportLinesAsync(rows, ct);
+        return await ImportLinesCoreAsync(rows, ct);
     }
 
     public Task<(int Imported, int Skipped, string Message)> ImportLinesAsync(IEnumerable<AssetImportLine> lines, CancellationToken ct = default) =>
@@ -236,10 +241,10 @@ public sealed class AssetImportService(ModireshoDbContext db, AssetDomainService
         return list;
     }
 
-    private static List<AssetImportLine> ReadCsv(Stream stream)
+    private static async Task<List<AssetImportLine>> ReadCsvAsync(Stream stream, CancellationToken ct)
     {
-        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        var headerLine = reader.ReadLine();
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        var headerLine = await reader.ReadLineAsync(ct);
         if (headerLine is null)
         {
             return [];
@@ -247,7 +252,7 @@ public sealed class AssetImportService(ModireshoDbContext db, AssetDomainService
 
         var headers = headerLine.Split(',').Select(NormalizeHeader).ToArray();
         var list = new List<AssetImportLine>();
-        while (reader.ReadLine() is { } line)
+        while (await reader.ReadLineAsync(ct) is { } line)
         {
             if (string.IsNullOrWhiteSpace(line))
             {
