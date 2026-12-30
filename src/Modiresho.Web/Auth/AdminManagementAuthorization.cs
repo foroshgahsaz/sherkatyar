@@ -1,10 +1,11 @@
+using System.Security.Claims;
 using Modiresho.Web.Data.Entities;
 
 namespace Modiresho.Web.Auth;
 
 internal static class AdminManagementAuthorization
 {
-    public static bool IsAdminManager(System.Security.Claims.ClaimsPrincipal? user)
+    public static bool IsAdminManager(ClaimsPrincipal? user)
     {
         var roleValue = user?.FindFirstValue(AuthClaims.Role);
         return roleValue is not null
