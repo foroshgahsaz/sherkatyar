@@ -4,6 +4,12 @@ public sealed class LeaveRequest
 {
     public int Id { get; set; }
 
+    public int? EmployeeId { get; set; }
+
+    public Employee? Employee { get; set; }
+
+    public int? LeaveTypeId { get; set; }
+
     public required string EmployeeName { get; set; }
 
     public required string LeaveType { get; set; }
@@ -11,6 +17,8 @@ public sealed class LeaveRequest
     public required string FromDateShamsi { get; set; }
 
     public required string ToDateShamsi { get; set; }
+
+    public decimal DayCount { get; set; } = 1;
 
     public required string Subject { get; set; }
 
@@ -25,10 +33,11 @@ public sealed class LeaveRequest
 
 public enum LeaveWorkflowStatus
 {
-    PendingSupervisor = 0,
-    PendingUnitManager = 1,
-    PendingChiefExecutive = 2,
-    Approved = 3,
-    Rejected = 4,
-    Draft = 5,
+    Draft = 0,
+    PendingSupervisor = 10,
+    PendingHr = 20,
+    PendingUnitManager = 30,
+    PendingChiefExecutive = 40,
+    Approved = 50,
+    Rejected = 60,
 }

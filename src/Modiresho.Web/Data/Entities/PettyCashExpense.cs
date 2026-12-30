@@ -18,6 +18,10 @@ public sealed class PettyCashExpense
 
     public decimal TotalAmount { get; set; }
 
+    public string? ProjectCode { get; set; }
+
+    public string? CostCenter { get; set; }
+
     public LeaveWorkflowStatus Status { get; set; } = LeaveWorkflowStatus.PendingSupervisor;
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

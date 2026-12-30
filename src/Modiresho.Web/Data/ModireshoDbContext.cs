@@ -5,13 +5,23 @@ namespace Modiresho.Web.Data;
 
 public sealed class ModireshoDbContext(DbContextOptions<ModireshoDbContext> options) : DbContext(options)
 {
+    public DbSet<AppUser> Users => Set<AppUser>();
+
     public DbSet<OrganizationalUnit> OrganizationalUnits => Set<OrganizationalUnit>();
 
     public DbSet<Employee> Employees => Set<Employee>();
 
+    public DbSet<EmploymentContract> EmploymentContracts => Set<EmploymentContract>();
+
+    public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
+
     public DbSet<LeaveTypeDefinition> LeaveTypes => Set<LeaveTypeDefinition>();
 
+    public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
+
     public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
+
+    public DbSet<TeamLeaveDay> TeamLeaveDays => Set<TeamLeaveDay>();
 
     public DbSet<PettyCashFund> PettyCashFunds => Set<PettyCashFund>();
 
@@ -19,12 +29,32 @@ public sealed class ModireshoDbContext(DbContextOptions<ModireshoDbContext> opti
 
     public DbSet<PettyCashExpenseLine> PettyCashExpenseLines => Set<PettyCashExpenseLine>();
 
+    public DbSet<PettyCashFundTransaction> PettyCashFundTransactions => Set<PettyCashFundTransaction>();
+
     public DbSet<AssetCategory> AssetCategories => Set<AssetCategory>();
 
     public DbSet<AssetItem> Assets => Set<AssetItem>();
 
+    public DbSet<AssetMovement> AssetMovements => Set<AssetMovement>();
+
+    public DbSet<AssetRepairRecord> AssetRepairs => Set<AssetRepairRecord>();
+
+    public DbSet<AssetDocument> AssetDocuments => Set<AssetDocument>();
+
+    public DbSet<AssetInventorySession> AssetInventorySessions => Set<AssetInventorySession>();
+
+    public DbSet<AssetInventoryLine> AssetInventoryLines => Set<AssetInventoryLine>();
+
+    public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<AppUser>(entity =>
+        {
+            entity.ToTable("app_users");
+            entity.HasIndex(u => u.Username).IsUnique();
+        });
+
         modelBuilder.Entity<LeaveRequest>(entity =>
         {
             entity.ToTable("leave_requests");
@@ -33,8 +63,6 @@ public sealed class ModireshoDbContext(DbContextOptions<ModireshoDbContext> opti
             entity.Property(e => e.FromDateShamsi).HasMaxLength(16);
             entity.Property(e => e.ToDateShamsi).HasMaxLength(16);
             entity.Property(e => e.Subject).HasMaxLength(500);
-            entity.Property(e => e.AvatarLetter).HasMaxLength(8);
-            entity.Property(e => e.AvatarColor).HasMaxLength(16);
         });
 
         modelBuilder.Entity<Employee>(entity =>
@@ -56,6 +84,16 @@ public sealed class ModireshoDbContext(DbContextOptions<ModireshoDbContext> opti
             entity.ToTable("assets");
             entity.HasIndex(a => a.AssetCode).IsUnique();
             entity.Property(a => a.AssetCode).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<AssetInventorySession>(entity =>
+        {
+            entity.HasMany(s => s.Lines).WithOne().HasForeignKey(l => l.SessionId);
+        });
+
+        modelBuilder.Entity<LeaveBalance>(entity =>
+        {
+            entity.HasIndex(b => new { b.EmployeeId, b.LeaveTypeId, b.YearShamsi }).IsUnique();
         });
     }
 }

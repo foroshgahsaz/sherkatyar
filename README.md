@@ -1,56 +1,57 @@
 # شرکت‌یار / مدیرشو (`sherkatyar`)
 
-نرم‌افزار جامع مدیریت شرکت برای شبکه داخلی — UI مطابق **Outlook Web RTL** (مرجع: `design/outlook-shell.original.html`).
+نرم‌افزار جامع مدیریت شرکت برای شبکه داخلی — UI مطابق **Outlook Web RTL**.
 
 ## پیش‌نیاز
 
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- Windows Server / Windows 10+ برای استقرار نهایی (سرویس + SQL Server Express)
+- Windows 10+ / Server (استقرار نهایی + SQL Server Express)
 
-## اجرای توسعه
+## اجرا
 
 ```bash
 cd src/Modiresho.Web
-dotnet run
+rm -f modiresho.db   # بعد از هر تغییر بزرگ schema
+dotnet run --launch-profile http
 ```
 
-مرورگر: آدرسی که در کنسول نمایش داده می‌شود (معمولاً `https://localhost:7xxx`).
+مرورگر: `http://localhost:5291` — صفحه ورود.
+
+### کاربران نمونه (رمز: `modiresho123`)
+
+| کاربر | نقش |
+|--------|-----|
+| `admin` | مدیر سیستم |
+| `hr` | منابع انسانی (مرحله تأیید HR) |
+| `reza` | سرپرست |
+| `manager` | مدیر واحد |
+| `ceo` | مدیرعامل |
+| `sara` / `hussein` | پرسنل |
+
+## قابلیت‌های فعلی
+
+- **احراز هویت** کوکی + نقش برای گردش کار
+- **مرخصی**: سقف/مانده سالانه، درخواست با پرسنل، مسیر سرپرست → HR → مدیر واحد → مدیرعامل، تقویم تیمی پس از تأیید
+- **تنخواه**: چند ردیف، پیوست فاکتور، تأیید چندمرحله‌ای، کسر مانده صندوق پس از تأیید نهایی، شارژ/تسویه در `/admin`
+- **پرسنل**: قرارداد نمونه، مدارک با آپلود و سطح دسترسی، تماس/اضطراری
+- **اموال**: استهلاک خطی ساده، ارزش دفتری، گردش تحویل نمونه، تعمیرات، موجودی‌گیری، QR روی جزئیات، CSV گزارش
+- **مدیریت** (`/admin`): انواع مرخصی، سقف مرخصی، تنخواه، آپلود مدرک، لینک CSV
+- **گزارش**: `/api/reports/*.csv`
+- **دیتابیس**: SQLite در توسعه؛ `appsettings.Production.json` برای SQL Server (`Database:Provider`)
+
+## فونت
+
+Abar Mid FaNum از [pluto/public/fonts](https://github.com/foroshgahsaz/pluto/tree/main/public/fonts).
+
+## هنوز برای نسخه نصب‌شده ویندوز
+
+WinUI Shell، Windows Service، نصب‌کننده MSI/EXE، datepicker شمسی تعاملی کامل، AD/LDAP — فاز بعد.
 
 ## ساختار
 
 | مسیر | توضیح |
 |------|--------|
-| `design/outlook-shell.original.html` | مرجع ظاهر تأییدشده |
-| `src/Modiresho.Web/wwwroot/css/outlook-shell.css` | استایل Outlook |
-| `src/Modiresho.Web/Components/Outlook/OutlookApp.razor` | پوسته اصلی + **Fluent Icons** |
-| `src/Modiresho.Web/Workspace/` | سرویس کارتابل + گردش کار مرخصی |
-| `src/Modiresho.Web/Data/` | EF Core SQLite (`modiresho.db` در توسعه) |
-
-## آیکون‌ها
-
-[Microsoft Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) از طریق پکیج‌های:
-
-- `Microsoft.FluentUI.AspNetCore.Components`
-- `Microsoft.FluentUI.AspNetCore.Components.Icons`
-
-## فونت فارسی
-
-فونت سامانه همان **Abar Mid FaNum** ریپوی [pluto](https://github.com/foroshgahsaz/pluto/tree/main/public/fonts) است (`wwwroot/fonts/AbarMidFaNum-Regular.ttf`).
-
-## پایگاه داده (توسعه)
-
-بعد از به‌روزرسانی مدل EF، اگر جدول جدید ساخته نشد، فایل **`src/Modiresho.Web/modiresho.db`** را یک‌بار حذف کنید و دوباره `dotnet run` بزنید (`EnsureCreated` بدون migration).
-
-## وضعیت فعلی
-
-- **مرخصی / تنخواه**: لیست در پوشه‌های مربوط + کارتابل (در انتظار تأیید)؛ تأیید/رد چندمرحله‌ای.
-- **پرسنل / اموال**: لیست از DB + پنل جزئیات؛ دکمه **درخواست جدید** فرم ثبت متناسب با پوشه فعال باز می‌کند.
-- داده نمونه: واحدها، انواع مرخصی، دو صندوق تنخواه، یک اموال، سه پرسنل.
-- مسیر تأیید: سرپرست → مدیر واحد → مدیرعامل.
-
-## فازهای بعد
-
-1. SQL Server در ویندوز (جایگزین SQLite) + احراز هویت LAN  
-2. تکمیل اموال (استهلاک، QR، موجودی‌گیری، پیوست فایل) و مانده مرخصی per کاربر  
-3. WinUI Shell + Windows Service + نصب‌کننده (حالت تک‌کیس / سرور / کلاینت)  
-4. تقویم شمسی در تمام تاریخ‌ها و تقویم تیمی  
+| `src/Modiresho.Web/Components/Outlook/` | کارتابل |
+| `src/Modiresho.Web/Auth/` | ورود و نقش |
+| `src/Modiresho.Web/Services/` | فایل، گزارش، اموال، تنخواه، مانده مرخصی |
+| `src/Modiresho.Web/App_Data/uploads/` | پیوست‌ها (gitignore) |

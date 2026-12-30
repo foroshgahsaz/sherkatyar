@@ -1,10 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Modiresho.Web.Data;
 using Modiresho.Web.Data.Entities;
+using Modiresho.Web.Services;
 
 namespace Modiresho.Web.Workspace;
 
-public sealed class LeaveWorkflowService(ModireshoDbContext db)
+public sealed class LeaveWorkflowService(
+    ModireshoDbContext db,
+    LeaveQuotaService leaveQuota,
+    PettyCashLedgerService pettyLedger)
 {
     public async Task<bool> AdvanceApprovalAsync(int leaveRequestId, CancellationToken cancellationToken = default)
     {
@@ -15,6 +19,16 @@ public sealed class LeaveWorkflowService(ModireshoDbContext db)
         }
 
         request.Status = Advance(request.Status);
+        if (request.Status == LeaveWorkflowStatus.Approved)
+        {
+            if (request.EmployeeId is int employeeId && request.LeaveTypeId is int typeId)
+            {
+                await leaveQuota.ConsumeDaysAsync(employeeId, typeId, LeaveQuotaService.DefaultYearShamsi, request.DayCount, cancellationToken);
+            }
+
+            await leaveQuota.SyncTeamCalendarAsync(request, cancellationToken);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -47,6 +61,12 @@ public sealed class LeaveWorkflowService(ModireshoDbContext db)
 
         expense.Status = Advance(expense.Status);
         await db.SaveChangesAsync(cancellationToken);
+
+        if (expense.Status == LeaveWorkflowStatus.Approved)
+        {
+            await pettyLedger.ApplyApprovedExpenseAsync(expenseId, cancellationToken);
+        }
+
         return true;
     }
 
@@ -71,7 +91,8 @@ public sealed class LeaveWorkflowService(ModireshoDbContext db)
     private static LeaveWorkflowStatus Advance(LeaveWorkflowStatus status) =>
         status switch
         {
-            LeaveWorkflowStatus.PendingSupervisor => LeaveWorkflowStatus.PendingUnitManager,
+            LeaveWorkflowStatus.PendingSupervisor => LeaveWorkflowStatus.PendingHr,
+            LeaveWorkflowStatus.PendingHr => LeaveWorkflowStatus.PendingUnitManager,
             LeaveWorkflowStatus.PendingUnitManager => LeaveWorkflowStatus.PendingChiefExecutive,
             LeaveWorkflowStatus.PendingChiefExecutive => LeaveWorkflowStatus.Approved,
             _ => status,
@@ -80,6 +101,7 @@ public sealed class LeaveWorkflowService(ModireshoDbContext db)
     public static string DescribeStatus(LeaveWorkflowStatus status) => status switch
     {
         LeaveWorkflowStatus.PendingSupervisor => "در انتظار سرپرست",
+        LeaveWorkflowStatus.PendingHr => "در انتظار منابع انسانی",
         LeaveWorkflowStatus.PendingUnitManager => "در انتظار مدیر واحد",
         LeaveWorkflowStatus.PendingChiefExecutive => "در انتظار مدیرعامل",
         LeaveWorkflowStatus.Approved => "تأیید نهایی",

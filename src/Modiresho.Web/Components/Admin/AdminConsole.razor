@@ -1,0 +1,184 @@
+@rendermode InteractiveServer
+@inject Modiresho.Web.Services.AdminManagementService Admin
+@inject Modiresho.Web.Services.PettyCashLedgerService PettyLedger
+@inject Modiresho.Web.Data.ModireshoDbContext Db
+@inject Modiresho.Web.Services.FileStorageService Files
+@inject Modiresho.Web.Auth.CurrentUserService CurrentUser
+
+<div class="admin-console">
+    <header>
+        <h1>مدیریت سیستم</h1>
+        <a href="/">بازگشت به کارتابل</a>
+    </header>
+
+    <section>
+        <h2>انواع مرخصی</h2>
+        <div class="admin-grid">
+            @foreach (var type in _leaveTypes)
+            {
+                <div class="admin-card">
+                    <input @bind="type.Name" />
+                    <label><input type="checkbox" @bind="type.IsActive" /> فعال</label>
+                    <button type="button" @onclick="() => SaveLeaveType(type)">ذخیره</button>
+                </div>
+            }
+        </div>
+        <button type="button" @onclick="AddLeaveType">نوع جدید</button>
+    </section>
+
+    <section>
+        <h2>سقف مرخصی سال @Modiresho.Web.Services.LeaveQuotaService.DefaultYearShamsi</h2>
+        <table class="admin-table">
+            <thead><tr><th>پرسنل</th><th>سقف استحقاقی</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var row in _quotaRows)
+                {
+                    <tr>
+                        <td>@row.EmployeeName</td>
+                        <td><input type="number" @bind="row.Quota" /></td>
+                        <td><button type="button" @onclick="() => SaveQuota(row)">ذخیره</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    <section>
+        <h2>تنخواه — شارژ / تسویه</h2>
+        <div class="admin-row">
+            <select @bind="_fundId">
+                @foreach (var fund in _funds)
+                {
+                    <option value="@fund.Id">@fund.Name (مانده @fund.BalanceAmount:N0)</option>
+                }
+            </select>
+            <input type="number" @bind="_fundAmount" placeholder="مبلغ" />
+            <input @bind="_fundDate" placeholder="تاریخ شمسی" />
+            <button type="button" @onclick="RechargeAsync">شارژ</button>
+            <button type="button" @onclick="SettleAsync">تسویه</button>
+        </div>
+    </section>
+
+    <section>
+        <h2>گزارش‌ها (CSV)</h2>
+        <p>
+            <a href="/api/reports/leave-balances.csv" target="_blank">مانده مرخصی</a> ·
+            <a href="/api/reports/assets.csv" target="_blank">اموال</a> ·
+            <a href="/api/reports/petty-cash.csv" target="_blank">تنخواه</a>
+        </p>
+    </section>
+
+    <section>
+        <h2>مدرک پرسنلی (آپلود)</h2>
+        <div class="admin-row">
+            <select @bind="_docEmployeeId">
+                @foreach (var employee in _employees)
+                {
+                    <option value="@employee.Id">@employee.FullName</option>
+                }
+            </select>
+            <input @bind="_docTitle" placeholder="عنوان" />
+            <InputFile OnChange="OnDocUploadAsync" />
+        </div>
+    </section>
+</div>
+
+@code {
+    private List<Modiresho.Web.Data.Entities.LeaveTypeDefinition> _leaveTypes = [];
+    private List<QuotaRow> _quotaRows = [];
+    private List<Modiresho.Web.Data.Entities.PettyCashFund> _funds = [];
+    private List<Modiresho.Web.Data.Entities.Employee> _employees = [];
+    private int _fundId;
+    private decimal _fundAmount;
+    private string _fundDate = "۱۴۰۴/۱۰/۱۰";
+    private int _docEmployeeId;
+    private string _docTitle = "مدرک";
+    private int? _annualTypeId;
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        _leaveTypes = (await Admin.ListLeaveTypesAsync()).ToList();
+        _funds = await Db.PettyCashFunds.AsNoTracking().ToListAsync();
+        _employees = await Db.Employees.AsNoTracking().ToListAsync();
+        if (_fundId == 0 && _funds.Count > 0)
+        {
+            _fundId = _funds[0].Id;
+        }
+
+        if (_docEmployeeId == 0 && _employees.Count > 0)
+        {
+            _docEmployeeId = _employees[0].Id;
+        }
+
+        _annualTypeId = await Db.LeaveTypes.Where(t => t.Name == "استحقاقی").Select(t => (int?)t.Id).FirstOrDefaultAsync();
+        if (_annualTypeId is int typeId)
+        {
+            _quotaRows = await Db.Employees.AsNoTracking()
+                .Select(e => new QuotaRow
+                {
+                    EmployeeId = e.Id,
+                    EmployeeName = e.FullName,
+                    Quota = Db.LeaveBalances
+                        .Where(b => b.EmployeeId == e.Id && b.LeaveTypeId == typeId)
+                        .Select(b => b.QuotaDays)
+                        .FirstOrDefault(),
+                })
+                .ToListAsync();
+        }
+    }
+
+    private async Task SaveLeaveType(Modiresho.Web.Data.Entities.LeaveTypeDefinition type) =>
+        await Admin.UpsertLeaveTypeAsync(type);
+
+    private async Task AddLeaveType()
+    {
+        _leaveTypes.Add(new Modiresho.Web.Data.Entities.LeaveTypeDefinition { Name = "نوع جدید" });
+        await SaveLeaveType(_leaveTypes[^1]);
+        await ReloadAsync();
+    }
+
+    private async Task SaveQuota(QuotaRow row)
+    {
+        if (_annualTypeId is null)
+        {
+            return;
+        }
+
+        await Admin.SetLeaveQuotaAsync(row.EmployeeId, _annualTypeId.Value, Modiresho.Web.Services.LeaveQuotaService.DefaultYearShamsi, row.Quota);
+    }
+
+    private async Task RechargeAsync()
+    {
+        await PettyLedger.RechargeAsync(_fundId, _fundAmount, _fundDate, "شارژ دستی");
+        await ReloadAsync();
+    }
+
+    private async Task SettleAsync()
+    {
+        await PettyLedger.SettleAsync(_fundId, _fundAmount, _fundDate, "تسویه دستی");
+        await ReloadAsync();
+    }
+
+    private async Task OnDocUploadAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        await using var stream = file.OpenReadStream(10 * 1024 * 1024);
+        var stored = await Files.SaveAsync(stream, file.Name, file.ContentType, CurrentUser.UserId);
+        await Admin.AddEmployeeDocumentAsync(new Modiresho.Web.Data.Entities.EmployeeDocument
+        {
+            EmployeeId = _docEmployeeId,
+            Title = _docTitle,
+            StoredFileId = stored.Id,
+            AccessLevel = Modiresho.Web.Data.Entities.DocumentAccessLevel.HrAndManagement,
+        });
+    }
+
+    private sealed class QuotaRow
+    {
+        public int EmployeeId { get; set; }
+        public string EmployeeName { get; set; } = "";
+        public decimal Quota { get; set; }
+    }
+}
