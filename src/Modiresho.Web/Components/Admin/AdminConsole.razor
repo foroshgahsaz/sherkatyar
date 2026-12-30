@@ -163,8 +163,9 @@
     <section id="assets" class="admin-panel">
         <h2>ثبت اموال (دستی + اکسل)</h2>
         <p class="admin-hint">
-            قالب ورود: <a href="/templates/asset-import-template.csv" target="_blank">دانلود CSV نمونه</a>
-            — فایل Excel را با همین ستون‌ها ذخیره کنید (xlsx پشتیبانی می‌شود).
+            ستون‌های اکسل (مثل فایل شما): <strong>ردیف، نام اموال، برند / مدل، تعداد، محل استقرار / واحد، مسئول تحویل‌گیرنده</strong>.
+            کد اموال اختیاری است (از ردیف ساخته می‌شود). اگر تعداد ۳ باشد، سه قلم با کد AM-ردیف-01 و … ثبت می‌شود.
+            <a href="/templates/asset-import-template.csv" target="_blank">دانلود قالب CSV</a> — xlsx همان عنوان‌ها را بپذیرد.
         </p>
         @if (!string.IsNullOrEmpty(_assetMessage))
         {
@@ -173,10 +174,20 @@
         <div class="admin-row">
             <InputFile OnChange="OnAssetImportAsync" accept=".csv,.xlsx,.xlsm" />
         </div>
-        <h3>ثبت دستی</h3>
+        <h3>ثبت دستی (همان ستون‌های اکسل)</h3>
         <div class="admin-grid admin-grid-form">
-            <input @bind="_manualAssetCode" placeholder="کد اموال *" />
-            <input @bind="_manualAssetName" placeholder="نام *" />
+            <input @bind="_manualAssetName" placeholder="نام اموال *" />
+            <input @bind="_manualBrandModel" placeholder="برند / مدل" />
+            <input type="number" min="1" @bind="_manualQuantity" placeholder="تعداد" />
+            <input @bind="_manualLocationOrUnit" placeholder="محل استقرار / واحد" />
+            <select @bind="_manualAssigneeId">
+                <option value="0">— مسئول تحویل‌گیرنده —</option>
+                @foreach (var employee in _employees)
+                {
+                    <option value="@employee.Id">@employee.FullName</option>
+                }
+            </select>
+            <input @bind="_manualAssetCode" placeholder="کد اموال (اختیاری)" />
             <select @bind="_manualCategoryId">
                 <option value="0">— گروه —</option>
                 @foreach (var cat in _assetCategories)
@@ -186,7 +197,6 @@
             </select>
             <input type="number" @bind="_manualPrice" placeholder="قیمت (ریال)" />
             <ShamsiDateInput @bind-Value="_manualPurchaseDate" />
-            <input @bind="_manualLocation" placeholder="محل استقرار" />
             <button type="button" class="detail-pane-btn primary" @onclick="CreateAssetManualAsync">ثبت اموال</button>
         </div>
     </section>
@@ -285,10 +295,13 @@
     private string? _assetMessage;
     private string _manualAssetCode = "";
     private string _manualAssetName = "";
+    private string _manualBrandModel = "";
+    private int _manualQuantity = 1;
+    private string _manualLocationOrUnit = "";
+    private int _manualAssigneeId;
     private int _manualCategoryId;
     private decimal _manualPrice;
     private string? _manualPurchaseDate;
-    private string _manualLocation = "";
     private int _fundId;
     private decimal _fundAmount;
     private string _fundDate = "۱۴۰۴/۱۰/۱۰";
@@ -442,27 +455,37 @@
 
     private async Task CreateAssetManualAsync()
     {
-        if (string.IsNullOrWhiteSpace(_manualAssetCode) || string.IsNullOrWhiteSpace(_manualAssetName))
+        if (string.IsNullOrWhiteSpace(_manualAssetName))
         {
-            _assetMessage = "کد و نام اموال الزامی است.";
+            _assetMessage = "نام اموال الزامی است.";
             return;
         }
 
-        var asset = new AssetItem
+        var line = new Modiresho.Web.Services.AssetImportLine
         {
-            AssetCode = _manualAssetCode.Trim(),
+            AssetCode = string.IsNullOrWhiteSpace(_manualAssetCode) ? null : _manualAssetCode.Trim(),
             Name = _manualAssetName.Trim(),
+            BrandModel = _manualBrandModel,
+            Quantity = _manualQuantity < 1 ? 1 : _manualQuantity,
+            LocationOrUnit = _manualLocationOrUnit,
+            AssigneeEmployeeId = _manualAssigneeId > 0 ? _manualAssigneeId : null,
             CategoryId = _manualCategoryId > 0 ? _manualCategoryId : null,
-            PurchasePrice = _manualPrice > 0 ? _manualPrice : null,
+            PurchasePrice = _manualPrice > 0 ? _manualPrice.ToString(CultureInfo.InvariantCulture) : null,
             PurchaseDateShamsi = _manualPurchaseDate,
-            Location = _manualLocation,
         };
-        asset.BookValue = AssetDomain.CalculateBookValue(asset);
-        await Admin.CreateAssetManualAsync(asset);
-        _assetMessage = $"اموال {asset.AssetCode} ثبت شد.";
-        _manualAssetCode = "";
-        _manualAssetName = "";
-        _manualPrice = 0;
+        var (imported, skipped, message) = await AssetImport.ImportLinesAsync([line]);
+        _assetMessage = message;
+        if (imported > 0)
+        {
+            _manualAssetCode = "";
+            _manualAssetName = "";
+            _manualBrandModel = "";
+            _manualQuantity = 1;
+            _manualLocationOrUnit = "";
+            _manualAssigneeId = 0;
+            _manualPrice = 0;
+        }
+
         await ReloadAsync();
     }
 
