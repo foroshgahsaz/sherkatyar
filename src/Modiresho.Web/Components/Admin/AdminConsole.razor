@@ -171,8 +171,19 @@
         {
             <p class="login-error">@_assetMessage</p>
         }
-        <div class="admin-row">
-            <InputFile OnChange="OnAssetImportAsync" accept=".csv,.xlsx,.xlsm" />
+        <h3>ورود از اکسل</h3>
+        <div class="admin-row admin-row-import">
+            <label class="admin-file-picker">
+                <span class="detail-pane-btn">انتخاب فایل</span>
+                <InputFile OnChange="OnAssetFileSelectedAsync" accept=".csv,.xlsx,.xlsm" class="admin-file-input" />
+            </label>
+            <span class="admin-import-filename" title="@_assetImportFileName">@(_assetImportFileName ?? "هنوز فایلی انتخاب نشده")</span>
+            <button type="button"
+                    class="detail-pane-btn primary"
+                    disabled="@(_pendingAssetFile is null || _assetImportBusy)"
+                    @onclick="RunAssetImportAsync">
+                @(_assetImportBusy ? "در حال ورود…" : "ورود از اکسل")
+            </button>
         </div>
         <h3>ثبت دستی (همان ستون‌های اکسل)</h3>
         <div class="admin-grid admin-grid-form">
@@ -293,6 +304,9 @@
     private string _newCategoryCode = "";
     private string _newCategoryName = "";
     private string? _assetMessage;
+    private IBrowserFile? _pendingAssetFile;
+    private string? _assetImportFileName;
+    private bool _assetImportBusy;
     private string _manualAssetCode = "";
     private string _manualAssetName = "";
     private string _manualBrandModel = "";
@@ -444,13 +458,39 @@
         await ReloadAsync();
     }
 
-    private async Task OnAssetImportAsync(InputFileChangeEventArgs args)
+    private Task OnAssetFileSelectedAsync(InputFileChangeEventArgs args)
     {
-        var file = args.File;
-        await using var stream = file.OpenReadStream(15 * 1024 * 1024);
-        var (imported, skipped, message) = await AssetImport.ImportAsync(stream, file.Name);
-        _assetMessage = message + $" (جدید: {imported}، رد: {skipped})";
-        await ReloadAsync();
+        _pendingAssetFile = args.FileCount > 0 ? args.File : null;
+        _assetImportFileName = _pendingAssetFile?.Name;
+        _assetMessage = _pendingAssetFile is null
+            ? null
+            : $"فایل «{_assetImportFileName}» انتخاب شد — دکمه «ورود از اکسل» را بزنید.";
+        return Task.CompletedTask;
+    }
+
+    private async Task RunAssetImportAsync()
+    {
+        if (_pendingAssetFile is null)
+        {
+            _assetMessage = "ابتدا فایل اکسل یا CSV را انتخاب کنید.";
+            return;
+        }
+
+        _assetImportBusy = true;
+        try
+        {
+            var file = _pendingAssetFile;
+            await using var stream = file.OpenReadStream(15 * 1024 * 1024);
+            var (imported, skipped, message) = await AssetImport.ImportAsync(stream, file.Name);
+            _assetMessage = message;
+            _pendingAssetFile = null;
+            _assetImportFileName = null;
+            await ReloadAsync();
+        }
+        finally
+        {
+            _assetImportBusy = false;
+        }
     }
 
     private async Task CreateAssetManualAsync()
