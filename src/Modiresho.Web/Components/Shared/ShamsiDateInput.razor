@@ -35,7 +35,7 @@
                     else
                     {
                         <button type="button"
-                                class="shamsi-day@(cell.IsSelected ? " selected" : "")@(cell.IsToday ? " today" : "")"
+                                class="@DayButtonClass(cell)"
                                 @onclick="() => PickDay(cell.Day.Value)">
                             @PersianDateFormatting.ToPersianDigits(cell.Day.Value.ToString())
                         </button>
@@ -77,6 +77,22 @@
         }
 
         BuildCells();
+    }
+
+    private static string DayButtonClass(DayCell cell)
+    {
+        var css = "shamsi-day";
+        if (cell.IsSelected)
+        {
+            css += " selected";
+        }
+
+        if (cell.IsToday)
+        {
+            css += " today";
+        }
+
+        return css;
     }
 
     private void BuildCells()
