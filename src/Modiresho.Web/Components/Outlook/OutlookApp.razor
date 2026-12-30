@@ -124,6 +124,12 @@
                 </div>
             </div>
 
+            @if (_folderKey == "tasks")
+            {
+                <KanbanView />
+            }
+            else
+            {
             <div style="overflow: auto; flex: 1;">
                 <table class="email-table">
                     <thead>
@@ -150,8 +156,9 @@
                     </tbody>
                 </table>
             </div>
+            }
 
-            @if (_selectedLeave is not null)
+            @if (_folderKey != "tasks" && _selectedLeave is not null)
             {
                 <div class="detail-pane">
                     <strong>@_selectedLeave.EmployeeName — @_selectedLeave.LeaveType</strong>
@@ -175,7 +182,7 @@
                     }
                 </div>
             }
-            else if (_selectedPetty is not null)
+            else if (_folderKey != "tasks" && _selectedPetty is not null)
             {
                 <div class="detail-pane">
                     <strong>تنخواه @_selectedPetty.Fund?.Name — @_selectedPetty.Title</strong>
@@ -199,7 +206,7 @@
                     }
                 </div>
             }
-            else if (_selectedEmployee is not null)
+            else if (_folderKey != "tasks" && _selectedEmployee is not null)
             {
                 <div class="detail-pane">
                     <strong>@_selectedEmployee.FullName — @_selectedEmployee.PersonnelCode</strong>
@@ -207,7 +214,7 @@
                     <span>استخدام: @_selectedEmployee.HireDateShamsi · وضعیت: @(_selectedEmployee.IsActive ? "فعال" : "غیرفعال")</span>
                 </div>
             }
-            else if (_selectedAsset is not null)
+            else if (_folderKey != "tasks" && _selectedAsset is not null)
             {
                 <div class="detail-pane">
                     <strong>@_selectedAsset.AssetCode — @_selectedAsset.Name</strong>
@@ -287,6 +294,7 @@
         ("تنخواه", new Icons.Regular.Size20.Wallet(), "petty"),
         ("اموال", new Icons.Regular.Size20.Box(), "assets"),
         ("تقویم", new Icons.Regular.Size20.CalendarMonth(), "team"),
+        ("وظایف", new Icons.Regular.Size20.TaskListSquare(), "tasks"),
         ("گزارش", new Icons.Regular.Size20.DataBarVertical(), "archive"),
         ("بیشتر", new Icons.Regular.Size20.Apps(), "groups"),
     ];
@@ -467,6 +475,7 @@
         "personnel" => new Icons.Regular.Size16.Person(),
         "assets" => new Icons.Regular.Size16.Box(),
         "team" => new Icons.Regular.Size16.CalendarMonth(),
+        "tasks" => new Icons.Regular.Size16.TaskListSquare(),
         "sent" => new Icons.Regular.Size16.Send(),
         "junk" => new Icons.Regular.Size16.ShieldDismiss(),
         "drafts" => new Icons.Regular.Size16.Edit(),

@@ -103,7 +103,8 @@ public static class DatabaseSeeder
                 new AppUser { Username = "hr", DisplayName = "منابع انسانی", Role = AppRole.Hr, PasswordHash = hash },
                 new AppUser { Username = "manager", DisplayName = "مدیر واحد فروش", Role = AppRole.UnitManager, PasswordHash = hash },
                 new AppUser { Username = "ceo", DisplayName = "مدیرعامل", Role = AppRole.ChiefExecutive, PasswordHash = hash },
-                new AppUser { Username = "hussein", DisplayName = hussein.FullName, Role = AppRole.Employee, EmployeeId = hussein.Id, PasswordHash = hash });
+                new AppUser { Username = "hussein", DisplayName = hussein.FullName, Role = AppRole.Employee, EmployeeId = hussein.Id, PasswordHash = hash },
+                new AppUser { Username = "dev", DisplayName = "توسعه‌دهنده", Role = AppRole.Developer, PasswordHash = hash });
             await db.SaveChangesAsync(cancellationToken);
         }
 
@@ -305,6 +306,71 @@ public static class DatabaseSeeder
                     IsFound = true,
                 }).ToList(),
             });
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        if (!await db.KanbanBoards.AnyAsync(cancellationToken))
+        {
+            var sales = await db.OrganizationalUnits.FirstAsync(u => u.Code == "SALES", cancellationToken);
+            var sara = await db.Employees.FirstAsync(e => e.PersonnelCode == "P-1001", cancellationToken);
+            var reza = await db.Employees.FirstAsync(e => e.PersonnelCode == "P-1002", cancellationToken);
+            var adminUser = await db.Users.FirstAsync(u => u.Username == "admin", cancellationToken);
+
+            var board = new KanbanBoard
+            {
+                Name = "برد کاری شرکت نمونه پارس",
+                OrganizationalUnitId = sales.Id,
+                IsDefault = true,
+                Columns =
+                [
+                    new KanbanColumn { Title = "بک‌لاگ", SortOrder = 1, WipLimit = null },
+                    new KanbanColumn { Title = "برای انجام", SortOrder = 2, WipLimit = 10 },
+                    new KanbanColumn { Title = "در حال انجام", SortOrder = 3, WipLimit = 5 },
+                    new KanbanColumn { Title = "بازبینی", SortOrder = 4, WipLimit = 5 },
+                    new KanbanColumn { Title = "انجام شد", SortOrder = 5, WipLimit = null },
+                ],
+            };
+            db.KanbanBoards.Add(board);
+            await db.SaveChangesAsync(cancellationToken);
+
+            var todo = board.Columns.First(c => c.SortOrder == 2);
+            var doing = board.Columns.First(c => c.SortOrder == 3);
+            var done = board.Columns.First(c => c.SortOrder == 5);
+
+            db.KanbanTasks.AddRange(
+                new KanbanTask
+                {
+                    BoardId = board.Id,
+                    ColumnId = todo.Id,
+                    Title = "آماده‌سازی گزارش فروش هفتگی",
+                    Description = "جمع‌آوری آمار واحد فروش",
+                    AssigneeEmployeeId = sara.Id,
+                    OrganizationalUnitId = sales.Id,
+                    Priority = TaskPriority.High,
+                    DueDateShamsi = "۱۴۰۴/۱۰/۲۰",
+                    CreatedByUserId = adminUser.Id,
+                },
+                new KanbanTask
+                {
+                    BoardId = board.Id,
+                    ColumnId = doing.Id,
+                    Title = "بررسی درخواست‌های مرخصی معوق",
+                    AssigneeEmployeeId = reza.Id,
+                    OrganizationalUnitId = sales.Id,
+                    Priority = TaskPriority.Normal,
+                    DueDateShamsi = "۱۴۰۴/۱۰/۱۸",
+                    CreatedByUserId = adminUser.Id,
+                },
+                new KanbanTask
+                {
+                    BoardId = board.Id,
+                    ColumnId = done.Id,
+                    Title = "نصب به‌روزرسانی مدیرشو روی سرور LAN",
+                    AssigneeEmployeeId = reza.Id,
+                    Priority = TaskPriority.Urgent,
+                    DueDateShamsi = "۱۴۰۴/۱۰/۱۰",
+                    CreatedByUserId = adminUser.Id,
+                });
             await db.SaveChangesAsync(cancellationToken);
         }
     }

@@ -8,6 +8,7 @@ public enum AppRole
     Hr = 3,
     UnitManager = 4,
     ChiefExecutive = 5,
+    Developer = 6,
 }
 
 public sealed class AppUser

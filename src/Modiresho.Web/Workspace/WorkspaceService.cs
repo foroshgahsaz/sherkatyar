@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Modiresho.Web.Auth;
 using Modiresho.Web.Data;
 using Modiresho.Web.Data.Entities;
 
 namespace Modiresho.Web.Workspace;
 
-public sealed class WorkspaceService(ModireshoDbContext db)
+public sealed class WorkspaceService(ModireshoDbContext db, CurrentUserService currentUser)
 {
     private static readonly LeaveWorkflowStatus[] PendingStatuses =
     [
@@ -23,6 +24,7 @@ public sealed class WorkspaceService(ModireshoDbContext db)
         new() { Key = "personnel", Title = "پرسنل" },
         new() { Key = "assets", Title = "اموال" },
         new() { Key = "team", Title = "تقویم تیمی" },
+        new() { Key = "tasks", Title = "وظایف (کانبان)" },
         new() { Key = "sent", Title = "موارد ارسال شده" },
         new() { Key = "junk", Title = "رد شده / بایگانی موقت", Count = "[۳]" },
         new() { Key = "drafts", Title = "پیش‌نویس‌ها", Count = "[۱۳]" },
@@ -93,9 +95,63 @@ public sealed class WorkspaceService(ModireshoDbContext db)
         bool pendingOnly,
         CancellationToken cancellationToken)
     {
-        var leave = await GetLeaveRowsAsync(pendingOnly, cancellationToken);
-        var petty = await GetPettyRowsAsync(pendingOnly, cancellationToken);
-        return leave.Concat(petty).ToList();
+        IQueryable<LeaveRequest> leaveQuery = db.LeaveRequests.AsNoTracking();
+        IQueryable<PettyCashExpense> pettyQuery = db.PettyCashExpenses.AsNoTracking()
+            .Include(e => e.Fund)
+            .Include(e => e.Requester);
+
+        if (pendingOnly)
+        {
+            leaveQuery = leaveQuery.Where(r => PendingStatuses.Contains(r.Status));
+            pettyQuery = pettyQuery.Where(e => PendingStatuses.Contains(e.Status));
+        }
+
+        leaveQuery = ScopeLeave(leaveQuery, pendingOnly);
+        pettyQuery = ScopePetty(pettyQuery, pendingOnly);
+
+        var leave = await leaveQuery.OrderByDescending(r => r.CreatedAtUtc).ToListAsync(cancellationToken);
+        var petty = await pettyQuery.OrderByDescending(e => e.CreatedAtUtc).ToListAsync(cancellationToken);
+        return leave.Select(MapLeave).Concat(petty.Select(MapPetty)).ToList();
+    }
+
+    private IQueryable<LeaveRequest> ScopeLeave(IQueryable<LeaveRequest> query, bool approvalQueue)
+    {
+        if (currentUser.IsDeveloperOrAdmin || currentUser.Role == AppRole.ChiefExecutive)
+        {
+            return query;
+        }
+
+        if (approvalQueue && currentUser.Role is AppRole.Supervisor or AppRole.Hr or AppRole.UnitManager)
+        {
+            return query.Where(r => currentUser.CanApproveWorkflow(r.Status));
+        }
+
+        if (!currentUser.SeesCompanyWideLists && currentUser.EmployeeId is int employeeId)
+        {
+            return query.Where(r => r.EmployeeId == employeeId);
+        }
+
+        return query;
+    }
+
+    private IQueryable<PettyCashExpense> ScopePetty(IQueryable<PettyCashExpense> query, bool approvalQueue)
+    {
+        if (currentUser.IsDeveloperOrAdmin || currentUser.Role == AppRole.ChiefExecutive)
+        {
+            return query;
+        }
+
+        if (approvalQueue && currentUser.Role is AppRole.Supervisor or AppRole.Hr or AppRole.UnitManager)
+        {
+            return query.Where(e => currentUser.CanApproveWorkflow(e.Status));
+        }
+
+        if (!currentUser.SeesCompanyWideLists && currentUser.EmployeeId is int employeeId)
+        {
+            return query.Where(e => e.RequesterEmployeeId == employeeId);
+        }
+
+        return query;
     }
 
     private async Task<IReadOnlyList<WorkspaceListRow>> GetApprovedRowsAsync(CancellationToken cancellationToken)
@@ -123,6 +179,7 @@ public sealed class WorkspaceService(ModireshoDbContext db)
             query = query.Where(r => PendingStatuses.Contains(r.Status));
         }
 
+        query = ScopeLeave(query, pendingOnly);
         var items = await query.OrderByDescending(r => r.CreatedAtUtc).ToListAsync(cancellationToken);
         return items.Count == 0 ? [] : items.Select(MapLeave).ToList();
     }
@@ -140,16 +197,20 @@ public sealed class WorkspaceService(ModireshoDbContext db)
             query = query.Where(e => PendingStatuses.Contains(e.Status));
         }
 
+        query = ScopePetty(query, pendingOnly);
         var items = await query.OrderByDescending(e => e.CreatedAtUtc).ToListAsync(cancellationToken);
         return items.Count == 0 ? [] : items.Select(MapPetty).ToList();
     }
 
     private async Task<IReadOnlyList<WorkspaceListRow>> GetEmployeeRowsAsync(CancellationToken cancellationToken)
     {
-        var items = await db.Employees.AsNoTracking()
-            .Include(e => e.OrganizationalUnit)
-            .OrderBy(e => e.FullName)
-            .ToListAsync(cancellationToken);
+        IQueryable<Employee> employees = db.Employees.AsNoTracking().Include(e => e.OrganizationalUnit);
+        if (!currentUser.SeesCompanyWideLists && currentUser.EmployeeId is int selfId)
+        {
+            employees = employees.Where(e => e.Id == selfId);
+        }
+
+        var items = await employees.OrderBy(e => e.FullName).ToListAsync(cancellationToken);
 
         return items.Select(e => new WorkspaceListRow
         {

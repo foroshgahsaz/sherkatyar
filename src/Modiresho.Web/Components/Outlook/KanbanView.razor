@@ -1,0 +1,230 @@
+@rendermode InteractiveServer
+@using Modiresho.Web.Data.Entities
+@inject Modiresho.Web.Services.KanbanService Kanban
+@inject Modiresho.Web.Workspace.NewRequestService Requests
+@inject Modiresho.Web.Auth.CurrentUserService CurrentUser
+
+<div class="kanban-root">
+    <div class="kanban-toolbar">
+        <h2>@(_board?.Name ?? "برد وظایف")</h2>
+        <button type="button" class="detail-pane-btn primary" @onclick="() => _showCreate = true">وظیفه جدید</button>
+    </div>
+
+    @if (_board is null)
+    {
+        <p>برد کانبان تعریف نشده است.</p>
+    }
+    else
+    {
+        <div class="kanban-columns">
+            @foreach (var column in _board.Columns.OrderBy(c => c.SortOrder))
+            {
+                var cards = _tasks.Where(t => t.ColumnId == column.Id).ToList();
+                <section class="kanban-column">
+                    <header class="kanban-column-header">
+                        <span>@column.Title</span>
+                        <span class="kanban-count">@cards.Count@(column.WipLimit is int limit ? $"/{limit}" : "")</span>
+                    </header>
+                    <div class="kanban-cards">
+                        @foreach (var task in cards)
+                        {
+                            <article class="kanban-card priority-@task.Priority.ToString().ToLowerInvariant()" @onclick="() => SelectTask(task)">
+                                <h3>@task.Title</h3>
+                                @if (!string.IsNullOrWhiteSpace(task.Description))
+                                {
+                                    <p>@task.Description</p>
+                                }
+                                <footer>
+                                    <span>@(task.Assignee?.FullName ?? "بدون مسئول")</span>
+                                    <span>@task.DueDateShamsi</span>
+                                </footer>
+                                <div class="kanban-card-actions" @onclick:stopPropagation="true">
+                                    @if (_prevColumnId(task) is int prev)
+                                    {
+                                        <button type="button" title="قبلی" @onclick="() => MoveAsync(task.Id, prev)">◀</button>
+                                    }
+                                    @if (_nextColumnId(task) is int next)
+                                    {
+                                        <button type="button" title="بعدی" @onclick="() => MoveAsync(task.Id, next)">▶</button>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    }
+
+    @if (_selected is not null)
+    {
+        <div class="kanban-detail dialog-overlay" @onclick="() => _selected = null">
+            <div class="dialog-panel" @onclick:stopPropagation="true">
+                <header class="dialog-header">
+                    <h2>جزئیات وظیفه</h2>
+                </header>
+                <div class="dialog-body">
+                    <label class="dialog-field"><span>عنوان</span><input @bind="_selected.Title" /></label>
+                    <label class="dialog-field"><span>شرح</span><textarea rows="4" @bind="_selected.Description"></textarea></label>
+                    <label class="dialog-field">
+                        <span>مسئول</span>
+                        <select @bind="_selected.AssigneeEmployeeId">
+                            <option value="">—</option>
+                            @foreach (var employee in _employees)
+                            {
+                                <option value="@employee.Id">@employee.FullName</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="dialog-field">
+                        <span>اولویت</span>
+                        <select @bind="_selected.Priority">
+                            @foreach (var p in Enum.GetValues<TaskPriority>())
+                            {
+                                <option value="@p">@p</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="dialog-field"><span>موعد (شمسی)</span><input @bind="_selected.DueDateShamsi" /></label>
+                </div>
+                <footer class="dialog-footer">
+                    <button type="button" class="dialog-btn" @onclick="() => _selected = null">بستن</button>
+                    <button type="button" class="dialog-btn primary" @onclick="SaveSelectedAsync">ذخیره</button>
+                </footer>
+            </div>
+        </div>
+    }
+
+    @if (_showCreate && _board is not null)
+    {
+        <div class="dialog-overlay" @onclick="() => _showCreate = false">
+            <div class="dialog-panel" @onclick:stopPropagation="true">
+                <header class="dialog-header"><h2>وظیفه جدید</h2></header>
+                <div class="dialog-body">
+                    <label class="dialog-field"><span>عنوان</span><input @bind="_newTitle" /></label>
+                    <label class="dialog-field"><span>شرح</span><textarea rows="3" @bind="_newDescription"></textarea></label>
+                    <label class="dialog-field">
+                        <span>ستون</span>
+                        <select @bind="_newColumnId">
+                            @foreach (var column in _board.Columns.OrderBy(c => c.SortOrder))
+                            {
+                                <option value="@column.Id">@column.Title</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="dialog-field">
+                        <span>مسئول</span>
+                        <select @bind="_newAssigneeId">
+                            <option value="0">خودم</option>
+                            @foreach (var employee in _employees)
+                            {
+                                <option value="@employee.Id">@employee.FullName</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+                <footer class="dialog-footer">
+                    <button type="button" class="dialog-btn" @onclick="() => _showCreate = false">انصراف</button>
+                    <button type="button" class="dialog-btn primary" @onclick="CreateAsync">ایجاد</button>
+                </footer>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private KanbanBoard? _board;
+    private List<KanbanTask> _tasks = [];
+    private List<Employee> _employees = [];
+    private KanbanTask? _selected;
+    private bool _showCreate;
+    private string _newTitle = "";
+    private string _newDescription = "";
+    private int _newColumnId;
+    private int _newAssigneeId;
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        _board = await Kanban.GetDefaultBoardAsync();
+        if (_board is null)
+        {
+            return;
+        }
+
+        if (_newColumnId == 0)
+        {
+            _newColumnId = _board.Columns.OrderBy(c => c.SortOrder).First().Id;
+        }
+
+        _tasks = (await Kanban.GetTasksAsync(_board.Id)).ToList();
+        _employees = (await Requests.GetEmployeesAsync()).ToList();
+
+        if (_newAssigneeId == 0 && CurrentUser.EmployeeId is int self)
+        {
+            _newAssigneeId = self;
+        }
+    }
+
+    private int? _prevColumnId(KanbanTask task)
+    {
+        var ordered = _board!.Columns.OrderBy(c => c.SortOrder).ToList();
+        var index = ordered.FindIndex(c => c.Id == task.ColumnId);
+        return index > 0 ? ordered[index - 1].Id : null;
+    }
+
+    private int? _nextColumnId(KanbanTask task)
+    {
+        var ordered = _board!.Columns.OrderBy(c => c.SortOrder).ToList();
+        var index = ordered.FindIndex(c => c.Id == task.ColumnId);
+        return index >= 0 && index < ordered.Count - 1 ? ordered[index + 1].Id : null;
+    }
+
+    private async Task MoveAsync(int taskId, int columnId)
+    {
+        await Kanban.MoveTaskAsync(taskId, columnId);
+        await ReloadAsync();
+    }
+
+    private void SelectTask(KanbanTask task) =>
+        _selected = new KanbanTask
+        {
+            Id = task.Id,
+            BoardId = task.BoardId,
+            ColumnId = task.ColumnId,
+            Title = task.Title,
+            Description = task.Description,
+            AssigneeEmployeeId = task.AssigneeEmployeeId,
+            Priority = task.Priority,
+            DueDateShamsi = task.DueDateShamsi,
+            CreatedByUserId = task.CreatedByUserId,
+        };
+
+    private async Task SaveSelectedAsync()
+    {
+        if (_selected is null)
+        {
+            return;
+        }
+
+        await Kanban.UpdateTaskAsync(_selected);
+        _selected = null;
+        await ReloadAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_board is null || string.IsNullOrWhiteSpace(_newTitle))
+        {
+            return;
+        }
+
+        int? assignee = _newAssigneeId > 0 ? _newAssigneeId : CurrentUser.EmployeeId;
+        await Kanban.CreateTaskAsync(_board.Id, _newColumnId, _newTitle.Trim(), _newDescription, assignee, TaskPriority.Normal, null);
+        _showCreate = false;
+        _newTitle = "";
+        _newDescription = "";
+        await ReloadAsync();
+    }
+}
