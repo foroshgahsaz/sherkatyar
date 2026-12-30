@@ -15,6 +15,7 @@ public sealed partial class BackupService(
     IServiceScopeFactory scopeFactory,
     ILogger<BackupService> logger)
 {
+    private static readonly SemaphoreSlim BackupLock = new(1, 1);
     private static readonly Regex SafeBackupName = SafeBackupFileNameRegex();
 
     private BackupOptions Settings => options.Value;
@@ -40,6 +41,19 @@ public sealed partial class BackupService(
 
     public async Task<BackupInfo> CreateBackupAsync(bool automatic = false, CancellationToken cancellationToken = default)
     {
+        await BackupLock.WaitAsync(cancellationToken);
+        try
+        {
+            return await CreateBackupCoreAsync(automatic, cancellationToken);
+        }
+        finally
+        {
+            BackupLock.Release();
+        }
+    }
+
+    private async Task<BackupInfo> CreateBackupCoreAsync(bool automatic, CancellationToken cancellationToken)
+    {
         Directory.CreateDirectory(BackupRoot);
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var fileName = automatic
@@ -52,14 +66,6 @@ public sealed partial class BackupService(
 
         try
         {
-            await using (var scope = scopeFactory.CreateAsyncScope())
-            {
-                var db = scope.ServiceProvider.GetRequiredService<ModireshoDbContext>();
-                await db.Database.CloseConnectionAsync();
-            }
-
-            SqliteConnection.ClearAllPools();
-
             var dbTarget = Path.Combine(workDir, "modiresho.db");
             await SnapshotDatabaseAsync(dbTarget, cancellationToken);
 
@@ -198,11 +204,38 @@ public sealed partial class BackupService(
             throw new FileNotFoundException("Database file not found.", DatabasePath);
         }
 
-        await using var source = new SqliteConnection($"Data Source={DatabasePath};Mode=ReadOnly");
-        await source.OpenAsync(cancellationToken);
-        await using var dest = new SqliteConnection($"Data Source={targetPath}");
-        await dest.OpenAsync(cancellationToken);
-        source.BackupDatabase(dest);
+        if (File.Exists(targetPath))
+        {
+            File.Delete(targetPath);
+        }
+
+        Exception? lastError = null;
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<ModireshoDbContext>();
+                var connection = db.Database.GetDbConnection();
+                if (connection.State != System.Data.ConnectionState.Open)
+                {
+                    await connection.OpenAsync(cancellationToken);
+                }
+
+                await using var dest = new SqliteConnection($"Data Source={targetPath}");
+                await dest.OpenAsync(cancellationToken);
+                ((SqliteConnection)connection).BackupDatabase(dest);
+                return;
+            }
+            catch (IOException ex)
+            {
+                lastError = ex;
+                SqliteConnection.ClearAllPools();
+                await Task.Delay(150 * (attempt + 1), cancellationToken);
+            }
+        }
+
+        throw lastError ?? new IOException("Database snapshot failed.");
     }
 
     private string ResolveDatabasePath()

@@ -42,16 +42,72 @@ public sealed class WorkspaceService(ModireshoDbContext db, CurrentUserService c
         var leaveCount = await db.LeaveRequests.CountAsync(cancellationToken);
         var pettyCount = await db.PettyCashExpenses.CountAsync(cancellationToken);
 
-        return FolderDefinitions
-            .Select(folder => folder.Key switch
+        var custom = await db.WorkspaceSidebarFolders.AsNoTracking()
+            .OrderBy(f => f.SortOrder)
+            .ThenBy(f => f.Id)
+            .Select(f => new WorkspaceFolder
+            {
+                Key = CustomFolderKey(f.Id),
+                Title = f.Title,
+                IsCustom = true,
+            })
+            .ToListAsync(cancellationToken);
+
+        var result = new List<WorkspaceFolder>();
+        foreach (var folder in FolderDefinitions)
+        {
+            if (folder.Key == "sent" && custom.Count > 0)
+            {
+                result.AddRange(custom);
+            }
+
+            result.Add(folder.Key switch
             {
                 "inbox" => folder with { Count = pendingCount > 0 ? pendingCount.ToString() : null },
                 "pending" => folder with { Count = pendingCount > 0 ? pendingCount.ToString() : null },
                 "leave" => folder with { Count = leaveCount > 0 ? leaveCount.ToString() : null },
                 "petty" => folder with { Count = pettyCount > 0 ? pettyCount.ToString() : null },
                 _ => folder,
-            })
-            .ToList();
+            });
+        }
+
+        if (custom.Count > 0 && !result.Any(f => f.IsCustom))
+        {
+            var sentIndex = result.FindIndex(f => f.Key == "sent");
+            if (sentIndex < 0)
+            {
+                sentIndex = result.Count;
+            }
+
+            result.InsertRange(sentIndex, custom);
+        }
+
+        return result;
+    }
+
+    public async Task<string> CreateSidebarFolderAsync(string title, CancellationToken cancellationToken = default)
+    {
+        if (currentUser.UserId is not int userId)
+        {
+            throw new UnauthorizedAccessException("کاربر وارد نشده است.");
+        }
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new InvalidOperationException("نام پوشه الزامی است.");
+        }
+
+        var trimmed = title.Trim();
+        var maxSort = await db.WorkspaceSidebarFolders.MaxAsync(f => (int?)f.SortOrder, cancellationToken) ?? 0;
+        var entity = new WorkspaceSidebarFolder
+        {
+            Title = trimmed,
+            SortOrder = maxSort + 1,
+            CreatedByUserId = userId,
+        };
+        db.WorkspaceSidebarFolders.Add(entity);
+        await db.SaveChangesAsync(cancellationToken);
+        return CustomFolderKey(entity.Id);
     }
 
     public async Task<IReadOnlyList<WorkspaceListRow>> GetRowsAsync(
@@ -66,6 +122,7 @@ public sealed class WorkspaceService(ModireshoDbContext db, CurrentUserService c
             "sent" => await GetApprovedRowsAsync(cancellationToken),
             "inbox" or "pending" => await GetInboxRowsAsync(folderKey == "pending", cancellationToken),
             "leave" => await GetLeaveRowsAsync(pendingOnly: false, cancellationToken),
+            _ when folderKey.StartsWith("custom-", StringComparison.Ordinal) => [],
             _ => SampleSentRows,
         };
 
@@ -314,5 +371,35 @@ public sealed class WorkspaceService(ModireshoDbContext db, CurrentUserService c
     ];
 
     public string GetFolderTitle(string folderKey) =>
-        FolderDefinitions.FirstOrDefault(f => f.Key == folderKey)?.Title ?? "لیست";
+        GetFolderTitleAsync(folderKey).GetAwaiter().GetResult();
+
+    public async Task<string> GetFolderTitleAsync(string folderKey, CancellationToken cancellationToken = default)
+    {
+        if (TryParseCustomFolderId(folderKey, out var folderId))
+        {
+            var customTitle = await db.WorkspaceSidebarFolders.AsNoTracking()
+                .Where(f => f.Id == folderId)
+                .Select(f => f.Title)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(customTitle))
+            {
+                return customTitle;
+            }
+        }
+
+        return FolderDefinitions.FirstOrDefault(f => f.Key == folderKey)?.Title ?? "لیست";
+    }
+
+    private static string CustomFolderKey(int id) => $"custom-{id}";
+
+    private static bool TryParseCustomFolderId(string folderKey, out int id)
+    {
+        id = 0;
+        if (!folderKey.StartsWith("custom-", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return int.TryParse(folderKey["custom-".Length..], out id);
+    }
 }

@@ -118,4 +118,21 @@ public sealed class AdminManagementService(ModireshoDbContext db)
         db.EmployeeDocuments.Add(document);
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<OrganizationalUnit>> ListOrganizationalUnitsAsync(CancellationToken cancellationToken = default) =>
+        await db.OrganizationalUnits.OrderBy(u => u.Name).AsNoTracking().ToListAsync(cancellationToken);
+
+    public async Task UpsertOrganizationalUnitAsync(OrganizationalUnit model, CancellationToken cancellationToken = default)
+    {
+        if (model.Id == 0)
+        {
+            db.OrganizationalUnits.Add(model);
+        }
+        else
+        {
+            db.OrganizationalUnits.Update(model);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
 }

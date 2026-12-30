@@ -1,6 +1,6 @@
 @using Modiresho.Web.Services
 
-<div class="shamsi-date-field">
+<div class="shamsi-date-field @(Compact ? "shamsi-date-field--compact" : null)">
     <label class="shamsi-date-input-wrap">
         <input type="text"
                class="shamsi-date-input"
@@ -54,6 +54,8 @@
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }
     [Parameter] public string Placeholder { get; set; } = "۱۴۰۴/۰۱/۰۱";
+
+    [Parameter] public bool Compact { get; set; }
 
     private static readonly string[] Weekdays = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
 

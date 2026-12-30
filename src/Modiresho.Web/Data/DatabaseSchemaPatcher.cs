@@ -20,6 +20,24 @@ public static class DatabaseSchemaPatcher
         await EnsureColumnAsync(db, "kanban_tasks", "WorkReport", "TEXT", cancellationToken);
         await EnsureColumnAsync(db, "kanban_tasks", "ChecklistJson", "TEXT", cancellationToken);
         await EnsureColumnAsync(db, "kanban_tasks", "WorkReportLogJson", "TEXT", cancellationToken);
+
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            CREATE TABLE IF NOT EXISTS workspace_sidebar_folders (
+                Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                Title TEXT NOT NULL,
+                SortOrder INTEGER NOT NULL,
+                CreatedByUserId INTEGER NOT NULL,
+                CreatedAtUtc TEXT NOT NULL
+            );
+            """,
+            cancellationToken);
+
+        if (db.Database.IsSqlite())
+        {
+            await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", cancellationToken);
+            await db.Database.ExecuteSqlRawAsync("PRAGMA busy_timeout=5000;", cancellationToken);
+        }
     }
 
     private static async Task EnsureColumnAsync(
