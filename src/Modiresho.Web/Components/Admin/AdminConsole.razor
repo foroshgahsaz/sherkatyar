@@ -9,14 +9,12 @@
 @inject Modiresho.Web.Auth.CurrentUserService CurrentUser
 @inject Modiresho.Web.Services.BackupService Backup
 @inject Microsoft.Extensions.Options.IOptions<Modiresho.Web.Services.BackupOptions> BackupSettings
+@inject Modiresho.Web.Services.AssetImportService AssetImport
+@inject Modiresho.Web.Services.AssetDomainService AssetDomain
 
 <div class="admin-console">
-    <header>
-        <h1>مدیریت سیستم</h1>
-        <a href="/">بازگشت به کارتابل</a>
-    </header>
 
-    <section id="users">
+    <section id="users" class="admin-panel">
         <h2>حساب‌های ورود (یوزر / رمز)</h2>
         <p class="admin-hint">برای هر پرسنل یک نام کاربری و رمز تعریف کنید و همان را بفرستید. رمز پیش‌فرض نمونه: <code>modiresho123</code></p>
         @if (!string.IsNullOrEmpty(_userMessage))
@@ -81,7 +79,7 @@
         </div>
     </section>
 
-    <section id="backups">
+    <section id="backups" class="admin-panel">
         <h2>بک‌آپ و بازیابی</h2>
         <p class="admin-hint">بک‌آپ خودکار هر @BackupIntervalHours ساعت (نگهداری @BackupRetentionCount فایل). شامل پایگاه داده و فایل‌های آپلودشده.</p>
         @if (!string.IsNullOrEmpty(_backupMessage))
@@ -116,7 +114,61 @@
         <InputFile OnChange="OnBackupRestoreAsync" accept=".zip" />
     </section>
 
-    <section>
+    <section id="asset-groups" class="admin-panel">
+        <h2>گروه‌های اموال</h2>
+        <p class="admin-hint">گروه (دسته‌بندی) برای ثبت اموال و ورود اکسل — کد گروه را در ستون <code>CategoryCode</code> بگذارید.</p>
+        <table class="admin-table">
+            <thead><tr><th>کد</th><th>نام گروه</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var cat in _assetCategories)
+                {
+                    <tr>
+                        <td><input @bind="cat.Code" placeholder="IT" /></td>
+                        <td><input @bind="cat.Name" /></td>
+                        <td><button type="button" @onclick="() => SaveCategoryAsync(cat)">ذخیره</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <div class="admin-row">
+            <input @bind="_newCategoryCode" placeholder="کد گروه جدید" />
+            <input @bind="_newCategoryName" placeholder="نام گروه" />
+            <button type="button" @onclick="AddCategoryAsync">افزودن گروه</button>
+        </div>
+    </section>
+
+    <section id="assets" class="admin-panel">
+        <h2>ثبت اموال (دستی + اکسل)</h2>
+        <p class="admin-hint">
+            قالب ورود: <a href="/templates/asset-import-template.csv" target="_blank">دانلود CSV نمونه</a>
+            — فایل Excel را با همین ستون‌ها ذخیره کنید (xlsx پشتیبانی می‌شود).
+        </p>
+        @if (!string.IsNullOrEmpty(_assetMessage))
+        {
+            <p class="login-error">@_assetMessage</p>
+        }
+        <div class="admin-row">
+            <InputFile OnChange="OnAssetImportAsync" accept=".csv,.xlsx,.xlsm" />
+        </div>
+        <h3>ثبت دستی</h3>
+        <div class="admin-grid admin-grid-form">
+            <input @bind="_manualAssetCode" placeholder="کد اموال *" />
+            <input @bind="_manualAssetName" placeholder="نام *" />
+            <select @bind="_manualCategoryId">
+                <option value="0">— گروه —</option>
+                @foreach (var cat in _assetCategories)
+                {
+                    <option value="@cat.Id">@cat.Name (@cat.Code)</option>
+                }
+            </select>
+            <input type="number" @bind="_manualPrice" placeholder="قیمت (ریال)" />
+            <ShamsiDateInput @bind-Value="_manualPurchaseDate" />
+            <input @bind="_manualLocation" placeholder="محل استقرار" />
+            <button type="button" class="detail-pane-btn primary" @onclick="CreateAssetManualAsync">ثبت اموال</button>
+        </div>
+    </section>
+
+    <section id="leave" class="admin-panel">
         <h2>انواع مرخصی</h2>
         <div class="admin-grid">
             @foreach (var type in _leaveTypes)
@@ -131,7 +183,7 @@
         <button type="button" @onclick="AddLeaveType">نوع جدید</button>
     </section>
 
-    <section>
+    <section class="admin-panel">
         <h2>سقف مرخصی سال @Modiresho.Web.Services.LeaveQuotaService.DefaultYearShamsi</h2>
         <table class="admin-table">
             <thead><tr><th>پرسنل</th><th>سقف استحقاقی</th><th></th></tr></thead>
@@ -148,7 +200,7 @@
         </table>
     </section>
 
-    <section>
+    <section id="petty" class="admin-panel">
         <h2>تنخواه — شارژ / تسویه</h2>
         <div class="admin-row">
             <select @bind="_fundId">
@@ -164,7 +216,7 @@
         </div>
     </section>
 
-    <section>
+    <section id="reports" class="admin-panel">
         <h2>گزارش‌ها (CSV)</h2>
         <p>
             <a href="/api/reports/leave-balances.csv" target="_blank">مانده مرخصی</a> ·
@@ -173,7 +225,7 @@
         </p>
     </section>
 
-    <section>
+    <section id="docs" class="admin-panel">
         <h2>مدرک پرسنلی (آپلود)</h2>
         <div class="admin-row">
             <select @bind="_docEmployeeId">
@@ -201,6 +253,16 @@
     private string _newPassword = "modiresho123";
     private AppRole _newRole = AppRole.Employee;
     private int _newEmployeeId;
+    private List<AssetCategory> _assetCategories = [];
+    private string _newCategoryCode = "";
+    private string _newCategoryName = "";
+    private string? _assetMessage;
+    private string _manualAssetCode = "";
+    private string _manualAssetName = "";
+    private int _manualCategoryId;
+    private decimal _manualPrice;
+    private string? _manualPurchaseDate;
+    private string _manualLocation = "";
     private int _fundId;
     private decimal _fundAmount;
     private string _fundDate = "۱۴۰۴/۱۰/۱۰";
@@ -221,6 +283,7 @@
         _funds = await Db.PettyCashFunds.AsNoTracking().ToListAsync();
         _employees = await Db.Employees.AsNoTracking().ToListAsync();
         _users = (await Admin.ListUsersAsync()).ToList();
+        _assetCategories = (await Admin.ListAssetCategoriesAsync()).ToList();
         foreach (var user in _users.Where(u => !_passwordEdits.ContainsKey(u.Id)))
         {
             _passwordEdits[user.Id] = "";
@@ -292,6 +355,64 @@
         await Admin.UpsertUserAsync(user, string.IsNullOrWhiteSpace(password) ? null : password);
         _userMessage = $"کاربر «{user.Username}» ذخیره شد.";
         _passwordEdits[user.Id] = "";
+        await ReloadAsync();
+    }
+
+    private async Task SaveCategoryAsync(AssetCategory cat)
+    {
+        await Admin.UpsertAssetCategoryAsync(cat);
+        await ReloadAsync();
+    }
+
+    private async Task AddCategoryAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newCategoryName))
+        {
+            return;
+        }
+
+        await Admin.UpsertAssetCategoryAsync(new AssetCategory
+        {
+            Name = _newCategoryName.Trim(),
+            Code = string.IsNullOrWhiteSpace(_newCategoryCode) ? null : _newCategoryCode.Trim(),
+        });
+        _newCategoryCode = "";
+        _newCategoryName = "";
+        await ReloadAsync();
+    }
+
+    private async Task OnAssetImportAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        await using var stream = file.OpenReadStream(15 * 1024 * 1024);
+        var (imported, skipped, message) = await AssetImport.ImportAsync(stream, file.Name);
+        _assetMessage = message + $" (جدید: {imported}، رد: {skipped})";
+        await ReloadAsync();
+    }
+
+    private async Task CreateAssetManualAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_manualAssetCode) || string.IsNullOrWhiteSpace(_manualAssetName))
+        {
+            _assetMessage = "کد و نام اموال الزامی است.";
+            return;
+        }
+
+        var asset = new AssetItem
+        {
+            AssetCode = _manualAssetCode.Trim(),
+            Name = _manualAssetName.Trim(),
+            CategoryId = _manualCategoryId > 0 ? _manualCategoryId : null,
+            PurchasePrice = _manualPrice > 0 ? _manualPrice : null,
+            PurchaseDateShamsi = _manualPurchaseDate,
+            Location = _manualLocation,
+        };
+        asset.BookValue = AssetDomain.CalculateBookValue(asset);
+        await Admin.CreateAssetManualAsync(asset);
+        _assetMessage = $"اموال {asset.AssetCode} ثبت شد.";
+        _manualAssetCode = "";
+        _manualAssetName = "";
+        _manualPrice = 0;
         await ReloadAsync();
     }
 
