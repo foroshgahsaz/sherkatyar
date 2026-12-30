@@ -60,6 +60,7 @@ builder.Services.AddScoped<AssetDomainService>();
 builder.Services.AddScoped<PettyCashLedgerService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<AdminManagementService>();
+builder.Services.AddScoped<KanbanService>();
 builder.Services.AddSingleton<QrCodeService>();
 
 var app = builder.Build();

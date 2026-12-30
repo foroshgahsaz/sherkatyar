@@ -47,6 +47,12 @@ public sealed class ModireshoDbContext(DbContextOptions<ModireshoDbContext> opti
 
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
 
+    public DbSet<KanbanBoard> KanbanBoards => Set<KanbanBoard>();
+
+    public DbSet<KanbanColumn> KanbanColumns => Set<KanbanColumn>();
+
+    public DbSet<KanbanTask> KanbanTasks => Set<KanbanTask>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppUser>(entity =>
@@ -95,5 +101,14 @@ public sealed class ModireshoDbContext(DbContextOptions<ModireshoDbContext> opti
         {
             entity.HasIndex(b => new { b.EmployeeId, b.LeaveTypeId, b.YearShamsi }).IsUnique();
         });
+
+        modelBuilder.Entity<KanbanBoard>(entity =>
+        {
+            entity.ToTable("kanban_boards");
+            entity.HasMany(b => b.Columns).WithOne(c => c.Board).HasForeignKey(c => c.BoardId);
+        });
+
+        modelBuilder.Entity<KanbanColumn>(entity => entity.ToTable("kanban_columns"));
+        modelBuilder.Entity<KanbanTask>(entity => entity.ToTable("kanban_tasks"));
     }
 }
