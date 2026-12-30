@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 using Modiresho.Web.Data;
 using Modiresho.Web.Data.Entities;
 
@@ -45,9 +46,12 @@ public sealed class AssetImportService(ModireshoDbContext db, AssetDomainService
 
         var imported = 0;
         var skipped = 0;
+        var reservedCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var fileLine = 0;
 
         foreach (var row in lines)
         {
+            fileLine++;
             if (string.IsNullOrWhiteSpace(row.Name))
             {
                 skipped++;
@@ -75,12 +79,14 @@ public sealed class AssetImportService(ModireshoDbContext db, AssetDomainService
 
             for (var seq = 1; seq <= qty; seq++)
             {
-                var code = BuildAssetCode(row, seq, qty);
-                if (await db.Assets.AnyAsync(a => a.AssetCode == code, ct))
+                var code = BuildAssetCode(row, seq, qty, fileLine);
+                if (reservedCodes.Contains(code) || await db.Assets.AnyAsync(a => a.AssetCode == code, ct))
                 {
                     skipped++;
                     continue;
                 }
+
+                reservedCodes.Add(code);
 
                 var item = new AssetItem
                 {
@@ -96,7 +102,7 @@ public sealed class AssetImportService(ModireshoDbContext db, AssetDomainService
                     Supplier = row.Supplier,
                     InvoiceNumber = row.InvoiceNumber,
                     AssignedEmployeeId = assigneeId,
-                    Notes = row.Notes,
+                    Notes = BuildImportNotes(row),
                 };
                 item.BookValue = assets.CalculateBookValue(item);
                 db.Assets.Add(item);
@@ -104,28 +110,64 @@ public sealed class AssetImportService(ModireshoDbContext db, AssetDomainService
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            throw new InvalidOperationException(DescribeSaveFailure(ex), ex);
+        }
+
         return (imported, skipped, $"ورود انجام شد: {imported} قلم اموال ثبت شد، {skipped} ردیف/قلم رد شد.");
     }
 
-    private static string BuildAssetCode(AssetImportLine row, int sequence, int quantity)
+    private static string BuildImportNotes(AssetImportLine row)
+    {
+        if (string.IsNullOrWhiteSpace(row.RowIndex))
+        {
+            return row.Notes ?? string.Empty;
+        }
+
+        var excelRow = $"ردیف اکسل: {row.RowIndex.Trim()}";
+        return string.IsNullOrWhiteSpace(row.Notes) ? excelRow : $"{excelRow} — {row.Notes}";
+    }
+
+    private static string DescribeSaveFailure(DbUpdateException ex)
+    {
+        var inner = ex.InnerException;
+        while (inner?.InnerException is not null)
+        {
+            inner = inner.InnerException;
+        }
+
+        if (inner is SqliteException sqlite)
+        {
+            return sqlite.SqliteErrorCode switch
+            {
+                19 => "کد اموال تکراری یا محدودیت پایگاه داده — احتمالاً بخشی از فایل قبلاً وارد شده است.",
+                _ => sqlite.Message,
+            };
+        }
+
+        return inner?.Message ?? ex.Message;
+    }
+
+    private static string BuildAssetCode(AssetImportLine row, int sequence, int quantity, int fileLineNumber)
     {
         if (!string.IsNullOrWhiteSpace(row.AssetCode))
         {
-            var baseCode = row.AssetCode.Trim();
-            return quantity > 1 ? $"{baseCode}-{sequence:D2}" : baseCode;
+            var baseCode = TruncateAssetCode(row.AssetCode.Trim());
+            return quantity > 1 ? TruncateAssetCode($"{baseCode}-{sequence:D2}") : baseCode;
         }
 
-        var rowPart = string.IsNullOrWhiteSpace(row.RowIndex)
-            ? null
-            : PersianDateFormatting.ToWesternDigits(row.RowIndex.Trim());
-        if (string.IsNullOrWhiteSpace(rowPart))
-        {
-            rowPart = DateTime.UtcNow.ToString("HHmmss", CultureInfo.InvariantCulture);
-        }
-
-        return quantity > 1 ? $"AM-{rowPart}-{sequence:D2}" : $"AM-{rowPart}";
+        // شماره خط فایل یکتا است؛ ستون «ردیف» فقط در یادداشت ذخیره می‌شود.
+        var core = $"AM-{fileLineNumber:D4}";
+        return quantity > 1 ? TruncateAssetCode($"{core}-{sequence:D2}") : TruncateAssetCode(core);
     }
+
+    private static string TruncateAssetCode(string code) =>
+        code.Length <= 64 ? code : code[..64];
 
     private static int? ResolveUnitId(string? locationOrUnit, string? unitCode, List<OrganizationalUnit> units)
     {
