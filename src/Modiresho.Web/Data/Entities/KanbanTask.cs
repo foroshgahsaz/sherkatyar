@@ -40,6 +40,12 @@ public sealed class KanbanTask
 
     public string? Tags { get; set; }
 
+    /// <summary>گزارش انجام‌دهنده از کار انجام‌شده.</summary>
+    public string? WorkReport { get; set; }
+
+    /// <summary>JSON آرایهٔ آیتم‌های چک‌لیست: [{ "text": "...", "done": true }]</summary>
+    public string? ChecklistJson { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;

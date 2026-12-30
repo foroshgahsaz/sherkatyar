@@ -1,0 +1,71 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Modiresho.Web.Data;
+
+public static class DatabaseSchemaPatcher
+{
+    public static async Task ApplyAsync(ModireshoDbContext db, CancellationToken cancellationToken = default)
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            CREATE TABLE IF NOT EXISTS kanban_task_attachments (
+                Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                KanbanTaskId INTEGER NOT NULL,
+                StoredFileId INTEGER NOT NULL,
+                CreatedAtUtc TEXT NOT NULL
+            );
+            """,
+            cancellationToken);
+
+        await EnsureColumnAsync(db, "kanban_tasks", "WorkReport", "TEXT", cancellationToken);
+        await EnsureColumnAsync(db, "kanban_tasks", "ChecklistJson", "TEXT", cancellationToken);
+    }
+
+    private static async Task EnsureColumnAsync(
+        ModireshoDbContext db,
+        string table,
+        string column,
+        string sqlType,
+        CancellationToken cancellationToken)
+    {
+        var exists = await ColumnExistsAsync(db, table, column, cancellationToken);
+        if (exists)
+        {
+            return;
+        }
+
+        await db.Database.ExecuteSqlRawAsync(
+            $"ALTER TABLE {table} ADD COLUMN {column} {sqlType};",
+            cancellationToken);
+    }
+
+    private static async Task<bool> ColumnExistsAsync(
+        ModireshoDbContext db,
+        string table,
+        string column,
+        CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        await connection.OpenAsync(cancellationToken);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"PRAGMA table_info({table});";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var name = reader.GetString(1);
+                if (string.Equals(name, column, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        finally
+        {
+            await connection.CloseAsync();
+        }
+
+        return false;
+    }
+}

@@ -95,6 +95,35 @@ public sealed class KanbanService(ModireshoDbContext db, CurrentUserService curr
         task.Priority = model.Priority;
         task.DueDateShamsi = model.DueDateShamsi;
         task.Tags = model.Tags;
+        task.WorkReport = model.WorkReport;
+        task.ChecklistJson = model.ChecklistJson;
+        task.UpdatedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<KanbanTaskAttachment>> GetAttachmentsAsync(int taskId, CancellationToken cancellationToken = default) =>
+        await db.KanbanTaskAttachments.AsNoTracking()
+            .Include(a => a.StoredFile)
+            .Where(a => a.KanbanTaskId == taskId)
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+    public async Task AddAttachmentAsync(int taskId, int storedFileId, CancellationToken cancellationToken = default)
+    {
+        var task = await db.KanbanTasks.FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken)
+            ?? throw new InvalidOperationException("وظیفه یافت نشد.");
+
+        if (!CanEditTask(task))
+        {
+            throw new UnauthorizedAccessException("اجازه افزودن پیوست را ندارید.");
+        }
+
+        db.KanbanTaskAttachments.Add(new KanbanTaskAttachment
+        {
+            KanbanTaskId = taskId,
+            StoredFileId = storedFileId,
+        });
+
         task.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
     }

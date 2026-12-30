@@ -1,7 +1,9 @@
 @using Modiresho.Web.Data.Entities
+@using Modiresho.Web.Services
 @inject Modiresho.Web.Services.KanbanService Kanban
 @inject Modiresho.Web.Workspace.NewRequestService Requests
 @inject Modiresho.Web.Auth.CurrentUserService CurrentUser
+@inject Modiresho.Web.Services.FileStorageService FileStorage
 
 <div class="kanban-root">
     <div class="kanban-toolbar">
@@ -27,7 +29,7 @@
                     <div class="kanban-cards">
                         @foreach (var task in cards)
                         {
-                            <article class="kanban-card priority-@task.Priority.ToString().ToLowerInvariant()" @onclick="() => SelectTask(task)">
+                            <article class="kanban-card priority-@task.Priority.ToString().ToLowerInvariant()" @onclick="() => SelectTaskAsync(task)">
                                 <div class="kanban-card-top">
                                     <h3>@task.Title</h3>
                                     <span class="kanban-priority-tag">@PriorityLabel(task.Priority)</span>
@@ -44,13 +46,13 @@
                                     }
                                 </footer>
                                 <div class="kanban-card-actions" @onclick:stopPropagation="true">
-                                    @if (_prevColumnId(task) is int prev)
-                                    {
-                                        <button type="button" title="قبلی" @onclick="() => MoveAsync(task.Id, prev)">◀</button>
-                                    }
                                     @if (_nextColumnId(task) is int next)
                                     {
-                                        <button type="button" title="بعدی" @onclick="() => MoveAsync(task.Id, next)">▶</button>
+                                        <button type="button" title="ستون بعد" @onclick="() => MoveAsync(task.Id, next)">◀</button>
+                                    }
+                                    @if (_prevColumnId(task) is int prev)
+                                    {
+                                        <button type="button" title="ستون قبل" @onclick="() => MoveAsync(task.Id, prev)">▶</button>
                                     }
                                 </div>
                             </article>
@@ -68,13 +70,13 @@
     @if (_selected is not null)
     {
         <div class="kanban-detail dialog-overlay" @onclick="() => _selected = null">
-            <div class="dialog-panel" @onclick:stopPropagation="true">
+            <div class="dialog-panel dialog-panel--wide" @onclick:stopPropagation="true">
                 <header class="dialog-header">
                     <h2>جزئیات وظیفه</h2>
                 </header>
                 <div class="dialog-body">
                     <label class="dialog-field"><span>عنوان</span><input @bind="_selected.Title" /></label>
-                    <label class="dialog-field"><span>شرح</span><textarea rows="4" @bind="_selected.Description"></textarea></label>
+                    <label class="dialog-field"><span>شرح</span><textarea rows="3" @bind="_selected.Description"></textarea></label>
                     <label class="dialog-field">
                         <span>مسئول</span>
                         <select @bind="_selected.AssigneeEmployeeId">
@@ -90,11 +92,38 @@
                         <select @bind="_selected.Priority">
                             @foreach (var p in Enum.GetValues<TaskPriority>())
                             {
-                                <option value="@p">@p</option>
+                                <option value="@p">@PriorityLabel(p)</option>
                             }
                         </select>
                     </label>
-                    <label class="dialog-field"><span>موعد (شمسی)</span><input @bind="_selected.DueDateShamsi" /></label>
+                    <label class="dialog-field"><span>موعد (شمسی)</span><ShamsiDateInput @bind-Value="_selected.DueDateShamsi" /></label>
+
+                    <div class="dialog-field">
+                        <span>چک‌لیست کارها</span>
+                        <ul class="kanban-checklist">
+                            @foreach (var item in _checklist)
+                            {
+                                <li>
+                                    <input type="checkbox" @bind="item.Done" />
+                                    <input type="text" @bind="item.Text" placeholder="عنوان آیتم" />
+                                </li>
+                            }
+                        </ul>
+                        <button type="button" class="dialog-btn" @onclick="AddChecklistItem">افزودن آیتم</button>
+                    </div>
+
+                    <label class="dialog-field"><span>گزارش انجام‌دهنده (چه کارهایی انجام شد)</span><textarea rows="5" @bind="_selected.WorkReport" placeholder="مسئول وظیفه اینجا گزارش می‌نویسد…"></textarea></label>
+
+                    <div class="dialog-field">
+                        <span>پیوست‌ها</span>
+                        <ul class="kanban-attachments">
+                            @foreach (var file in _attachments)
+                            {
+                                <li><a href="/api/files/@file.StoredFileId" target="_blank">@(file.StoredFile?.OriginalFileName ?? "فایل")</a></li>
+                            }
+                        </ul>
+                        <InputFile OnChange="OnTaskFileAsync" />
+                    </div>
                 </div>
                 <footer class="dialog-footer">
                     <button type="button" class="dialog-btn" @onclick="() => _selected = null">بستن</button>
@@ -146,6 +175,8 @@
     private List<KanbanTask> _tasks = [];
     private List<Employee> _employees = [];
     private KanbanTask? _selected;
+    private List<KanbanChecklistItem> _checklist = [];
+    private List<KanbanTaskAttachment> _attachments = [];
     private bool _showCreate;
     private string _newTitle = "";
     private string _newDescription = "";
@@ -196,7 +227,15 @@
         await ReloadAsync();
     }
 
-    private void SelectTask(KanbanTask task) =>
+    private async Task SelectTaskAsync(KanbanTask task)
+    {
+        _checklist = KanbanChecklist.Parse(task.ChecklistJson);
+        if (_checklist.Count == 0)
+        {
+            _checklist.Add(new KanbanChecklistItem());
+        }
+
+        _attachments = (await Kanban.GetAttachmentsAsync(task.Id)).ToList();
         _selected = new KanbanTask
         {
             Id = task.Id,
@@ -207,8 +246,27 @@
             AssigneeEmployeeId = task.AssigneeEmployeeId,
             Priority = task.Priority,
             DueDateShamsi = task.DueDateShamsi,
+            WorkReport = task.WorkReport,
+            ChecklistJson = task.ChecklistJson,
             CreatedByUserId = task.CreatedByUserId,
         };
+    }
+
+    private void AddChecklistItem() => _checklist.Add(new KanbanChecklistItem());
+
+    private async Task OnTaskFileAsync(InputFileChangeEventArgs args)
+    {
+        if (_selected is null)
+        {
+            return;
+        }
+
+        var file = args.File;
+        await using var stream = file.OpenReadStream(20 * 1024 * 1024);
+        var stored = await FileStorage.SaveAsync(stream, file.Name, file.ContentType, CurrentUser.UserId);
+        await Kanban.AddAttachmentAsync(_selected.Id, stored.Id);
+        _attachments = (await Kanban.GetAttachmentsAsync(_selected.Id)).ToList();
+    }
 
     private async Task SaveSelectedAsync()
     {
@@ -217,6 +275,7 @@
             return;
         }
 
+        _selected.ChecklistJson = KanbanChecklist.Serialize(_checklist.Where(i => !string.IsNullOrWhiteSpace(i.Text)));
         await Kanban.UpdateTaskAsync(_selected);
         _selected = null;
         await ReloadAsync();

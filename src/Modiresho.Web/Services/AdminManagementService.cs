@@ -24,6 +24,12 @@ public sealed class AdminManagementService(ModireshoDbContext db)
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<AppUser>> ListUsersAsync(CancellationToken cancellationToken = default) =>
+        await db.Users.AsNoTracking()
+            .Include(u => u.Employee)
+            .OrderBy(u => u.Username)
+            .ToListAsync(cancellationToken);
+
     public async Task UpsertUserAsync(AppUser user, string? plainPassword, CancellationToken cancellationToken = default)
     {
         if (user.Id == 0)

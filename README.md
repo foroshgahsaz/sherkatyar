@@ -55,7 +55,8 @@ dotnet run --project src/Modiresho.Web --launch-profile http
 - **تنخواه**: چند ردیف، پیوست فاکتور، تأیید چندمرحله‌ای، کسر مانده صندوق پس از تأیید نهایی، شارژ/تسویه در `/admin`
 - **پرسنل**: قرارداد نمونه، مدارک با آپلود و سطح دسترسی، تماس/اضطراری
 - **اموال**: استهلاک خطی ساده، ارزش دفتری، گردش تحویل نمونه، تعمیرات، موجودی‌گیری، QR روی جزئیات، CSV گزارش
-- **مدیریت** (`/admin`): انواع مرخصی، سقف مرخصی، تنخواه، آپلود مدرک، لینک CSV
+- **مدیریت** (`/admin`): **حساب‌های ورود** (`/admin#users`)، **بک‌آپ** (`/admin#backups`)، انواع مرخصی، سقف، تنخواه، CSV
+- **وظایف (کانبان)**: گزارش مسئول، چک‌لیست، پیوست، تقویم شمسی پاپ‌آپ روی موعد
 - **گزارش**: `/api/reports/*.csv`
 - **دیتابیس**: SQLite در توسعه؛ `appsettings.Production.json` برای SQL Server (`Database:Provider`)
 
@@ -65,7 +66,7 @@ Abar Mid FaNum از [pluto/public/fonts](https://github.com/foroshgahsaz/pluto/t
 
 ## هنوز برای نسخه نصب‌شده ویندوز
 
-WinUI Shell، Windows Service، نصب‌کننده MSI/EXE، datepicker شمسی تعاملی کامل، AD/LDAP — فاز بعد.
+WinUI Shell، Windows Service، نصب‌کننده MSI/EXE، AD/LDAP — فاز بعد.
 
 ## ساختار
 

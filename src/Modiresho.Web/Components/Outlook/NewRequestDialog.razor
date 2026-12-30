@@ -52,11 +52,11 @@
                         <div class="dialog-row">
                             <label class="dialog-field">
                                 <span>از تاریخ (شمسی)</span>
-                                <input type="text" @bind="_leaveFrom" placeholder="۱۴۰۴/۱۰/۱۵" />
+                                <ShamsiDateInput @bind-Value="_leaveFrom" />
                             </label>
                             <label class="dialog-field">
                                 <span>تا تاریخ (شمسی)</span>
-                                <input type="text" @bind="_leaveTo" placeholder="۱۴۰۴/۱۰/۱۷" />
+                                <ShamsiDateInput @bind-Value="_leaveTo" />
                             </label>
                         </div>
                         <label class="dialog-field">
@@ -82,7 +82,7 @@
                         <div class="dialog-row">
                             <label class="dialog-field">
                                 <span>تاریخ (شمسی)</span>
-                                <input type="text" @bind="_pettyDate" placeholder="۱۴۰۴/۱۰/۱۰" />
+                                <ShamsiDateInput @bind-Value="_pettyDate" />
                             </label>
                             <label class="dialog-field">
                                 <span>مبلغ (ریال)</span>
@@ -142,7 +142,7 @@
                         <div class="dialog-row">
                             <label class="dialog-field">
                                 <span>تاریخ خرید (شمسی)</span>
-                                <input type="text" @bind="_assetPurchaseDate" />
+                                <ShamsiDateInput @bind-Value="_assetPurchaseDate" />
                             </label>
                             <label class="dialog-field">
                                 <span>قیمت خرید (ریال)</span>
@@ -176,7 +176,7 @@
                         </label>
                         <label class="dialog-field">
                             <span>تاریخ استخدام (شمسی)</span>
-                            <input type="text" @bind="_employeeHireDate" placeholder="۱۴۰۴/۰۱/۰۱" />
+                            <ShamsiDateInput @bind-Value="_employeeHireDate" />
                         </label>
                         break;
                 }

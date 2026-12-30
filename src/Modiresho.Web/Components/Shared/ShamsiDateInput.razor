@@ -1,0 +1,167 @@
+@using Modiresho.Web.Services
+
+<div class="shamsi-date-field">
+    <label class="shamsi-date-input-wrap">
+        <input type="text"
+               class="shamsi-date-input"
+               value="@Value"
+               placeholder="@Placeholder"
+               readonly
+               @onclick="OpenPopup" />
+        <button type="button" class="shamsi-date-btn" title="انتخاب تاریخ" @onclick="OpenPopup">📅</button>
+    </label>
+    @if (_open)
+    {
+        <div class="shamsi-popup-backdrop" @onclick="ClosePopup"></div>
+        <div class="shamsi-popup" @onclick:stopPropagation="true">
+            <div class="shamsi-popup-header">
+                <button type="button" @onclick="PrevMonth">‹</button>
+                <span>@PersianDateFormatting.MonthNames[_month - 1] @PersianDateFormatting.ToPersianDigits(_year.ToString())</span>
+                <button type="button" @onclick="NextMonth">›</button>
+            </div>
+            <div class="shamsi-weekdays">
+                @foreach (var w in Weekdays)
+                {
+                    <span>@w</span>
+                }
+            </div>
+            <div class="shamsi-days">
+                @foreach (var cell in _cells)
+                {
+                    if (cell.Day is null)
+                    {
+                        <span class="shamsi-day empty"></span>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="shamsi-day@(cell.IsSelected ? " selected" : "")@(cell.IsToday ? " today" : "")"
+                                @onclick="() => PickDay(cell.Day.Value)">
+                            @PersianDateFormatting.ToPersianDigits(cell.Day.Value.ToString())
+                        </button>
+                    }
+                }
+            </div>
+            <div class="shamsi-popup-footer">
+                <button type="button" class="dialog-btn" @onclick="PickToday">امروز</button>
+                <button type="button" class="dialog-btn" @onclick="ClearDate">پاک</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "۱۴۰۴/۰۱/۰۱";
+
+    private static readonly string[] Weekdays = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
+
+    private bool _open;
+    private int _year;
+    private int _month;
+    private List<DayCell> _cells = [];
+
+    protected override void OnParametersSet() => SyncCalendarMonth();
+
+    private void SyncCalendarMonth()
+    {
+        if (PersianDateFormatting.TryParse(Value) is { } p)
+        {
+            _year = p.Year;
+            _month = p.Month;
+        }
+        else
+        {
+            (_year, _month) = PersianDateFormatting.GetMonthContaining(DateTime.Now);
+        }
+
+        BuildCells();
+    }
+
+    private void BuildCells()
+    {
+        _cells = [];
+        var firstGregorian = PersianDateFormatting.ToGregorian(_year, _month, 1);
+        var offset = ((int)firstGregorian.DayOfWeek + 1) % 7;
+        for (var i = 0; i < offset; i++)
+        {
+            _cells.Add(new DayCell());
+        }
+
+        var daysInMonth = PersianDateFormatting.GetDaysInMonth(_year, _month);
+        var today = PersianDateFormatting.Format(DateTime.Now);
+        var selected = Value;
+        for (var d = 1; d <= daysInMonth; d++)
+        {
+            var formatted = PersianDateFormatting.Format(_year, _month, d);
+            _cells.Add(new DayCell
+            {
+                Day = d,
+                IsSelected = formatted == selected,
+                IsToday = formatted == today,
+            });
+        }
+    }
+
+    private void OpenPopup()
+    {
+        SyncCalendarMonth();
+        _open = true;
+    }
+
+    private void ClosePopup() => _open = false;
+
+    private void PrevMonth()
+    {
+        _month--;
+        if (_month < 1)
+        {
+            _month = 12;
+            _year--;
+        }
+
+        BuildCells();
+    }
+
+    private void NextMonth()
+    {
+        _month++;
+        if (_month > 12)
+        {
+            _month = 1;
+            _year++;
+        }
+
+        BuildCells();
+    }
+
+    private async Task PickDay(int day)
+    {
+        Value = PersianDateFormatting.Format(_year, _month, day);
+        await ValueChanged.InvokeAsync(Value);
+        _open = false;
+    }
+
+    private async Task PickToday()
+    {
+        Value = PersianDateFormatting.TodayShamsi();
+        (_year, _month) = PersianDateFormatting.GetMonthContaining(DateTime.Now);
+        await ValueChanged.InvokeAsync(Value);
+        _open = false;
+    }
+
+    private async Task ClearDate()
+    {
+        Value = null;
+        await ValueChanged.InvokeAsync(Value);
+        _open = false;
+    }
+
+    private sealed class DayCell
+    {
+        public int? Day { get; init; }
+        public bool IsSelected { get; init; }
+        public bool IsToday { get; init; }
+    }
+}
