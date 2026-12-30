@@ -6,12 +6,19 @@ namespace Modiresho.Web.Workspace;
 
 public sealed class WorkspaceService(ModireshoDbContext db)
 {
+    private static readonly LeaveWorkflowStatus[] PendingStatuses =
+    [
+        LeaveWorkflowStatus.PendingSupervisor,
+        LeaveWorkflowStatus.PendingUnitManager,
+        LeaveWorkflowStatus.PendingChiefExecutive,
+    ];
+
     private static readonly IReadOnlyList<WorkspaceFolder> FolderDefinitions =
     [
         new() { Key = "inbox", Title = "صندوق دریافت" },
         new() { Key = "pending", Title = "در انتظار تأیید" },
         new() { Key = "leave", Title = "مرخصی" },
-        new() { Key = "petty", Title = "تنخواه", Count = "[۲]" },
+        new() { Key = "petty", Title = "تنخواه" },
         new() { Key = "personnel", Title = "پرسنل" },
         new() { Key = "assets", Title = "اموال" },
         new() { Key = "sent", Title = "موارد ارسال شده" },
@@ -25,21 +32,19 @@ public sealed class WorkspaceService(ModireshoDbContext db)
 
     public async Task<IReadOnlyList<WorkspaceFolder>> GetFoldersAsync(CancellationToken cancellationToken = default)
     {
-        var pendingCount = await db.LeaveRequests.CountAsync(
-            r => r.Status == LeaveWorkflowStatus.PendingSupervisor
-                || r.Status == LeaveWorkflowStatus.PendingUnitManager
-                || r.Status == LeaveWorkflowStatus.PendingChiefExecutive,
-            cancellationToken);
-
-        var inboxCount = pendingCount;
+        var pendingLeave = await db.LeaveRequests.CountAsync(r => PendingStatuses.Contains(r.Status), cancellationToken);
+        var pendingPetty = await db.PettyCashExpenses.CountAsync(e => PendingStatuses.Contains(e.Status), cancellationToken);
+        var pendingCount = pendingLeave + pendingPetty;
         var leaveCount = await db.LeaveRequests.CountAsync(cancellationToken);
+        var pettyCount = await db.PettyCashExpenses.CountAsync(cancellationToken);
 
         return FolderDefinitions
             .Select(folder => folder.Key switch
             {
-                "inbox" => folder with { Count = inboxCount > 0 ? inboxCount.ToString() : null },
+                "inbox" => folder with { Count = pendingCount > 0 ? pendingCount.ToString() : null },
                 "pending" => folder with { Count = pendingCount > 0 ? pendingCount.ToString() : null },
                 "leave" => folder with { Count = leaveCount > 0 ? leaveCount.ToString() : null },
+                "petty" => folder with { Count = pettyCount > 0 ? pettyCount.ToString() : null },
                 _ => folder,
             })
             .ToList();
@@ -47,37 +52,139 @@ public sealed class WorkspaceService(ModireshoDbContext db)
 
     public async Task<IReadOnlyList<WorkspaceListRow>> GetRowsAsync(
         string folderKey,
-        CancellationToken cancellationToken = default)
-    {
-        if (folderKey is "inbox" or "pending" or "leave" or "sent")
+        CancellationToken cancellationToken = default) =>
+        folderKey switch
         {
-            var query = db.LeaveRequests.AsNoTracking();
-
-            query = folderKey switch
-            {
-                "pending" or "inbox" => query.Where(r =>
-                    r.Status == LeaveWorkflowStatus.PendingSupervisor
-                        || r.Status == LeaveWorkflowStatus.PendingUnitManager
-                        || r.Status == LeaveWorkflowStatus.PendingChiefExecutive),
-                "sent" => query.Where(r => r.Status == LeaveWorkflowStatus.Approved),
-                _ => query,
-            };
-
-            var items = await query
-                .OrderByDescending(r => r.CreatedAtUtc)
-                .ToListAsync(cancellationToken);
-
-            if (items.Count > 0)
-            {
-                return items.Select(MapLeave).ToList();
-            }
-        }
-
-        return GetStaticRows(folderKey);
-    }
+            "personnel" => await GetEmployeeRowsAsync(cancellationToken),
+            "assets" => await GetAssetRowsAsync(cancellationToken),
+            "petty" => await GetPettyRowsAsync(pendingOnly: false, cancellationToken),
+            "sent" => await GetApprovedRowsAsync(cancellationToken),
+            "inbox" or "pending" => await GetInboxRowsAsync(folderKey == "pending", cancellationToken),
+            "leave" => await GetLeaveRowsAsync(pendingOnly: false, cancellationToken),
+            _ => SampleSentRows,
+        };
 
     public async Task<LeaveRequest?> GetLeaveAsync(int id, CancellationToken cancellationToken = default) =>
         await db.LeaveRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public async Task<PettyCashExpense?> GetPettyExpenseAsync(int id, CancellationToken cancellationToken = default) =>
+        await db.PettyCashExpenses.AsNoTracking()
+            .Include(e => e.Fund)
+            .Include(e => e.Requester)
+            .Include(e => e.Lines)
+            .FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public async Task<Employee?> GetEmployeeAsync(int id, CancellationToken cancellationToken = default) =>
+        await db.Employees.AsNoTracking()
+            .Include(e => e.OrganizationalUnit)
+            .FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public async Task<AssetItem?> GetAssetAsync(int id, CancellationToken cancellationToken = default) =>
+        await db.Assets.AsNoTracking()
+            .Include(a => a.Category)
+            .Include(a => a.AssignedEmployee)
+            .Include(a => a.OrganizationalUnit)
+            .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+
+    private async Task<IReadOnlyList<WorkspaceListRow>> GetInboxRowsAsync(
+        bool pendingOnly,
+        CancellationToken cancellationToken)
+    {
+        var leave = await GetLeaveRowsAsync(pendingOnly, cancellationToken);
+        var petty = await GetPettyRowsAsync(pendingOnly, cancellationToken);
+        return leave.Concat(petty).ToList();
+    }
+
+    private async Task<IReadOnlyList<WorkspaceListRow>> GetApprovedRowsAsync(CancellationToken cancellationToken)
+    {
+        var leave = await db.LeaveRequests.AsNoTracking()
+            .Where(r => r.Status == LeaveWorkflowStatus.Approved)
+            .OrderByDescending(r => r.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        var petty = await db.PettyCashExpenses.AsNoTracking()
+            .Where(e => e.Status == LeaveWorkflowStatus.Approved)
+            .OrderByDescending(e => e.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        return leave.Select(MapLeave).Concat(petty.Select(MapPetty)).ToList();
+    }
+
+    private async Task<IReadOnlyList<WorkspaceListRow>> GetLeaveRowsAsync(
+        bool pendingOnly,
+        CancellationToken cancellationToken)
+    {
+        var query = db.LeaveRequests.AsNoTracking();
+        if (pendingOnly)
+        {
+            query = query.Where(r => PendingStatuses.Contains(r.Status));
+        }
+
+        var items = await query.OrderByDescending(r => r.CreatedAtUtc).ToListAsync(cancellationToken);
+        return items.Count == 0 ? [] : items.Select(MapLeave).ToList();
+    }
+
+    private async Task<IReadOnlyList<WorkspaceListRow>> GetPettyRowsAsync(
+        bool pendingOnly,
+        CancellationToken cancellationToken)
+    {
+        IQueryable<PettyCashExpense> query = db.PettyCashExpenses.AsNoTracking()
+            .Include(e => e.Fund)
+            .Include(e => e.Requester);
+
+        if (pendingOnly)
+        {
+            query = query.Where(e => PendingStatuses.Contains(e.Status));
+        }
+
+        var items = await query.OrderByDescending(e => e.CreatedAtUtc).ToListAsync(cancellationToken);
+        return items.Count == 0 ? [] : items.Select(MapPetty).ToList();
+    }
+
+    private async Task<IReadOnlyList<WorkspaceListRow>> GetEmployeeRowsAsync(CancellationToken cancellationToken)
+    {
+        var items = await db.Employees.AsNoTracking()
+            .Include(e => e.OrganizationalUnit)
+            .OrderBy(e => e.FullName)
+            .ToListAsync(cancellationToken);
+
+        return items.Select(e => new WorkspaceListRow
+        {
+            EntityId = e.Id,
+            EntityKind = "personnel",
+            Avatar = e.AvatarLetter,
+            AvatarColor = e.AvatarColor,
+            Sender = e.PersonnelCode,
+            Subject = $"{e.FullName} · {e.JobTitle ?? "—"} · واحد {e.OrganizationalUnit?.Name ?? "—"}",
+            Date = e.HireDateShamsi,
+        }).ToList();
+    }
+
+    private async Task<IReadOnlyList<WorkspaceListRow>> GetAssetRowsAsync(CancellationToken cancellationToken)
+    {
+        var items = await db.Assets.AsNoTracking()
+            .Include(a => a.AssignedEmployee)
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        return items.Select(a => new WorkspaceListRow
+        {
+            EntityId = a.Id,
+            EntityKind = "asset",
+            Avatar = a.AssetCode.Length > 0 ? a.AssetCode[..1] : "A",
+            AvatarColor = "#d83b01",
+            Sender = a.AssetCode,
+            Subject = BuildAssetSubject(a),
+            Date = a.PurchaseDateShamsi ?? "—",
+        }).ToList();
+    }
+
+    private static string BuildAssetSubject(AssetItem asset)
+    {
+        var assignee = asset.AssignedEmployee?.FullName;
+        var tail = assignee is not null ? $" — تحویل {assignee}" : "";
+        return $"{asset.Name}{tail}";
+    }
 
     private static WorkspaceListRow MapLeave(LeaveRequest request) => new()
     {
@@ -90,35 +197,20 @@ public sealed class WorkspaceService(ModireshoDbContext db)
         Date = request.FromDateShamsi,
     };
 
-    private static IReadOnlyList<WorkspaceListRow> GetStaticRows(string folderKey) =>
-        folderKey switch
+    private static WorkspaceListRow MapPetty(PettyCashExpense expense)
+    {
+        var requester = expense.Requester?.FullName ?? expense.Fund?.Name ?? "تنخواه";
+        return new WorkspaceListRow
         {
-            "petty" =>
-            [
-                new()
-                {
-                    Avatar = "ح",
-                    AvatarColor = "#0078d4",
-                    Sender = "حسین کریمی",
-                    Subject = "تنخواه صندوق فروش · نوشت‌افزار · ۳۵۰٬۰۰۰ ریال",
-                    Date = "۱۴۰۴/۱۰/۰۷",
-                    EntityKind = "petty",
-                },
-            ],
-            "assets" =>
-            [
-                new()
-                {
-                    Avatar = "A",
-                    AvatarColor = "#d83b01",
-                    Sender = "A-1042",
-                    Subject = "لپ‌تاپ Lenovo T14 — تحویل سارا محمدی",
-                    Date = "۱۴۰۳/۰۵/۲۰",
-                    EntityKind = "asset",
-                },
-            ],
-            _ => SampleSentRows,
+            EntityId = expense.Id,
+            EntityKind = "petty",
+            Avatar = requester.Length > 0 ? requester[..1] : "ت",
+            AvatarColor = "#0078d4",
+            Sender = requester,
+            Subject = $"تنخواه {expense.Fund?.Name} · {expense.Title} · {expense.TotalAmount:N0} ریال",
+            Date = expense.ExpenseDateShamsi,
         };
+    }
 
     private static readonly IReadOnlyList<WorkspaceListRow> SampleSentRows =
     [

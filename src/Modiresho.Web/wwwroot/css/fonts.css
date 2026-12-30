@@ -1,0 +1,8 @@
+/* فونت سامانه — همان public/fonts در ریپوی pluto (Abar Mid FaNum) */
+@font-face {
+    font-family: 'AbarMidFaNum';
+    src: url('../fonts/AbarMidFaNum-Regular.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}

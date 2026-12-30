@@ -6,7 +6,7 @@
 }
 
 .modiresho-outlook {
-    font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+    font-family: 'AbarMidFaNum', 'Segoe UI', Tahoma, Arial, sans-serif;
     background-color: #f3f2f1;
     color: #323130;
     height: 100vh;
@@ -410,4 +410,117 @@
     gap: 6px;
     font-size: 12px;
     color: #605e5c;
+}
+
+.dialog-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 24px;
+    font-family: 'AbarMidFaNum', 'Segoe UI', Tahoma, Arial, sans-serif;
+}
+
+.dialog-panel {
+    background: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+    width: min(520px, 100%);
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid #edebe9;
+}
+
+.dialog-header h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: #323130;
+}
+
+.dialog-close {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    padding: 4px;
+    color: #605e5c;
+}
+
+.dialog-body {
+    padding: 16px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.dialog-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    color: #323130;
+}
+
+.dialog-field input,
+.dialog-field select,
+.dialog-field textarea {
+    padding: 8px 10px;
+    border: 1px solid #8a8886;
+    border-radius: 4px;
+    font-size: 13px;
+    font-family: inherit;
+}
+
+.dialog-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.dialog-error {
+    color: #a4262c;
+    font-size: 12px;
+    margin: 0;
+}
+
+.dialog-footer {
+    padding: 12px 20px 16px;
+    border-top: 1px solid #edebe9;
+    display: flex;
+    justify-content: flex-start;
+    gap: 8px;
+}
+
+.dialog-btn {
+    padding: 8px 16px;
+    border-radius: 4px;
+    border: 1px solid #8a8886;
+    background: #ffffff;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+}
+
+.dialog-btn.primary {
+    background: #0067b8;
+    border-color: #0067b8;
+    color: #ffffff;
+}
+
+.dialog-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }

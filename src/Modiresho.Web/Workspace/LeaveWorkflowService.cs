@@ -14,14 +14,7 @@ public sealed class LeaveWorkflowService(ModireshoDbContext db)
             return false;
         }
 
-        request.Status = request.Status switch
-        {
-            LeaveWorkflowStatus.PendingSupervisor => LeaveWorkflowStatus.PendingUnitManager,
-            LeaveWorkflowStatus.PendingUnitManager => LeaveWorkflowStatus.PendingChiefExecutive,
-            LeaveWorkflowStatus.PendingChiefExecutive => LeaveWorkflowStatus.Approved,
-            _ => request.Status,
-        };
-
+        request.Status = Advance(request.Status);
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -43,6 +36,46 @@ public sealed class LeaveWorkflowService(ModireshoDbContext db)
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
+
+    public async Task<bool> AdvancePettyApprovalAsync(int expenseId, CancellationToken cancellationToken = default)
+    {
+        var expense = await db.PettyCashExpenses.FirstOrDefaultAsync(e => e.Id == expenseId, cancellationToken);
+        if (expense is null)
+        {
+            return false;
+        }
+
+        expense.Status = Advance(expense.Status);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> RejectPettyAsync(int expenseId, CancellationToken cancellationToken = default)
+    {
+        var expense = await db.PettyCashExpenses.FirstOrDefaultAsync(e => e.Id == expenseId, cancellationToken);
+        if (expense is null)
+        {
+            return false;
+        }
+
+        if (expense.Status is LeaveWorkflowStatus.Approved or LeaveWorkflowStatus.Rejected)
+        {
+            return false;
+        }
+
+        expense.Status = LeaveWorkflowStatus.Rejected;
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private static LeaveWorkflowStatus Advance(LeaveWorkflowStatus status) =>
+        status switch
+        {
+            LeaveWorkflowStatus.PendingSupervisor => LeaveWorkflowStatus.PendingUnitManager,
+            LeaveWorkflowStatus.PendingUnitManager => LeaveWorkflowStatus.PendingChiefExecutive,
+            LeaveWorkflowStatus.PendingChiefExecutive => LeaveWorkflowStatus.Approved,
+            _ => status,
+        };
 
     public static string DescribeStatus(LeaveWorkflowStatus status) => status switch
     {
