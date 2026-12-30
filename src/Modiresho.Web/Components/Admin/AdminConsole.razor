@@ -1,4 +1,7 @@
 @using Microsoft.EntityFrameworkCore
+@using Modiresho.Web.Auth
+@using Modiresho.Web.Data
+@using Modiresho.Web.Data.Entities
 @inject Modiresho.Web.Services.AdminManagementService Admin
 @inject Modiresho.Web.Services.PettyCashLedgerService PettyLedger
 @inject Modiresho.Web.Data.ModireshoDbContext Db
@@ -12,6 +15,106 @@
         <h1>مدیریت سیستم</h1>
         <a href="/">بازگشت به کارتابل</a>
     </header>
+
+    <section id="users">
+        <h2>حساب‌های ورود (یوزر / رمز)</h2>
+        <p class="admin-hint">برای هر پرسنل یک نام کاربری و رمز تعریف کنید و همان را بفرستید. رمز پیش‌فرض نمونه: <code>modiresho123</code></p>
+        @if (!string.IsNullOrEmpty(_userMessage))
+        {
+            <p class="login-error">@_userMessage</p>
+        }
+        <table class="admin-table">
+            <thead>
+                <tr><th>نام کاربری</th><th>نام نمایشی</th><th>نقش</th><th>پرسنل</th><th>فعال</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var user in _users)
+                {
+                    <tr>
+                        <td><code>@user.Username</code></td>
+                        <td><input @bind="user.DisplayName" /></td>
+                        <td>
+                            <select @bind="user.Role">
+                                @foreach (var role in Enum.GetValues<AppRole>())
+                                {
+                                    <option value="@role">@RoleLabels.ToPersian(role)</option>
+                                }
+                            </select>
+                        </td>
+                        <td>
+                            <select @bind="user.EmployeeId">
+                                <option value="">—</option>
+                                @foreach (var employee in _employees)
+                                {
+                                    <option value="@employee.Id">@employee.FullName</option>
+                                }
+                            </select>
+                        </td>
+                        <td><input type="checkbox" @bind="user.IsActive" /></td>
+                        <td>
+                            <input @bind="_passwordEdits[user.Id]" placeholder="رمز جدید (خالی = بدون تغییر)" type="password" />
+                            <button type="button" @onclick="() => SaveUserAsync(user)">ذخیره</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <h3>کاربر جدید</h3>
+        <div class="admin-row">
+            <input @bind="_newUsername" placeholder="نام کاربری (انگلیسی)" />
+            <input @bind="_newDisplayName" placeholder="نام نمایشی" />
+            <input @bind="_newPassword" placeholder="رمز عبور" type="password" />
+            <select @bind="_newRole">
+                @foreach (var role in Enum.GetValues<AppRole>())
+                {
+                    <option value="@role">@RoleLabels.ToPersian(role)</option>
+                }
+            </select>
+            <select @bind="_newEmployeeId">
+                <option value="0">بدون پرسنل</option>
+                @foreach (var employee in _employees)
+                {
+                    <option value="@employee.Id">@employee.FullName</option>
+                }
+            </select>
+            <button type="button" @onclick="CreateUserAsync">ایجاد کاربر</button>
+        </div>
+    </section>
+
+    <section id="backups">
+        <h2>بک‌آپ و بازیابی</h2>
+        <p class="admin-hint">بک‌آپ خودکار هر @BackupIntervalHours ساعت (نگهداری @BackupRetentionCount فایل). شامل پایگاه داده و فایل‌های آپلودشده.</p>
+        @if (!string.IsNullOrEmpty(_backupMessage))
+        {
+            <p class="login-error">@_backupMessage</p>
+        }
+        <div class="admin-row">
+            <button type="button" @onclick="CreateBackupAsync" disabled="@_backupBusy">بک‌آپ الان</button>
+        </div>
+        <table class="admin-table">
+            <thead>
+                <tr><th>فایل</th><th>حجم</th><th>تاریخ</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var item in _backups)
+                {
+                    <tr>
+                        <td>@item.FileName</td>
+                        <td>@(item.SizeBytes / 1024) KB</td>
+                        <td>@item.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                        <td><a href="@($"/api/admin/backup/download/{item.FileName}")" target="_blank">دانلود</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (_backups.Count == 0)
+        {
+            <p>هنوز بک‌آپی ثبت نشده است.</p>
+        }
+        <h3>بارگذاری و بازیابی</h3>
+        <p class="admin-hint">فقط فایل ZIP تولیدشده توسط مدیرشو را بارگذاری کنید.</p>
+        <InputFile OnChange="OnBackupRestoreAsync" accept=".zip" />
+    </section>
 
     <section>
         <h2>انواع مرخصی</h2>
@@ -55,45 +158,10 @@
                 }
             </select>
             <input type="number" @bind="_fundAmount" placeholder="مبلغ" />
-            <input @bind="_fundDate" placeholder="تاریخ شمسی" />
+            <ShamsiDateInput @bind-Value="_fundDate" />
             <button type="button" @onclick="RechargeAsync">شارژ</button>
             <button type="button" @onclick="SettleAsync">تسویه</button>
         </div>
-    </section>
-
-    <section>
-        <h2>بک‌آپ و بازیابی</h2>
-        <p class="admin-hint">بک‌آپ خودکار هر @BackupIntervalHours ساعت (نگهداری @BackupRetentionCount فایل). شامل پایگاه داده و فایل‌های آپلودشده.</p>
-        @if (!string.IsNullOrEmpty(_backupMessage))
-        {
-            <p class="login-error">@_backupMessage</p>
-        }
-        <div class="admin-row">
-            <button type="button" @onclick="CreateBackupAsync" disabled="@_backupBusy">بک‌آپ الان</button>
-        </div>
-        <table class="admin-table">
-            <thead>
-                <tr><th>فایل</th><th>حجم</th><th>تاریخ</th><th></th></tr>
-            </thead>
-            <tbody>
-                @foreach (var item in _backups)
-                {
-                    <tr>
-                        <td>@item.FileName</td>
-                        <td>@(item.SizeBytes / 1024) KB</td>
-                        <td>@item.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
-                        <td><a href="@($"/api/admin/backup/download/{item.FileName}")" target="_blank">دانلود</a></td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        @if (_backups.Count == 0)
-        {
-            <p>هنوز بک‌آپی ثبت نشده است.</p>
-        }
-        <h3>بارگذاری و بازیابی</h3>
-        <p class="admin-hint">فقط فایل ZIP تولیدشده توسط مدیرشو را بارگذاری کنید. پس از بازیابی در صورت نیاز سرویس را یک بار ری‌استارت کنید.</p>
-        <InputFile OnChange="OnBackupRestoreAsync" accept=".zip" />
     </section>
 
     <section>
@@ -125,6 +193,14 @@
     private List<QuotaRow> _quotaRows = [];
     private List<Modiresho.Web.Data.Entities.PettyCashFund> _funds = [];
     private List<Modiresho.Web.Data.Entities.Employee> _employees = [];
+    private List<AppUser> _users = [];
+    private readonly Dictionary<int, string> _passwordEdits = new();
+    private string? _userMessage;
+    private string _newUsername = "";
+    private string _newDisplayName = "";
+    private string _newPassword = "modiresho123";
+    private AppRole _newRole = AppRole.Employee;
+    private int _newEmployeeId;
     private int _fundId;
     private decimal _fundAmount;
     private string _fundDate = "۱۴۰۴/۱۰/۱۰";
@@ -144,6 +220,11 @@
         _leaveTypes = (await Admin.ListLeaveTypesAsync()).ToList();
         _funds = await Db.PettyCashFunds.AsNoTracking().ToListAsync();
         _employees = await Db.Employees.AsNoTracking().ToListAsync();
+        _users = (await Admin.ListUsersAsync()).ToList();
+        foreach (var user in _users.Where(u => !_passwordEdits.ContainsKey(u.Id)))
+        {
+            _passwordEdits[user.Id] = "";
+        }
         if (_fundId == 0 && _funds.Count > 0)
         {
             _fundId = _funds[0].Id;
@@ -202,6 +283,41 @@
     private async Task SettleAsync()
     {
         await PettyLedger.SettleAsync(_fundId, _fundAmount, _fundDate, "تسویه دستی");
+        await ReloadAsync();
+    }
+
+    private async Task SaveUserAsync(AppUser user)
+    {
+        _passwordEdits.TryGetValue(user.Id, out var password);
+        await Admin.UpsertUserAsync(user, string.IsNullOrWhiteSpace(password) ? null : password);
+        _userMessage = $"کاربر «{user.Username}» ذخیره شد.";
+        _passwordEdits[user.Id] = "";
+        await ReloadAsync();
+    }
+
+    private async Task CreateUserAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newUsername) || string.IsNullOrWhiteSpace(_newDisplayName))
+        {
+            _userMessage = "نام کاربری و نام نمایشی الزامی است.";
+            return;
+        }
+
+        var user = new AppUser
+        {
+            Username = _newUsername.Trim().ToLowerInvariant(),
+            DisplayName = _newDisplayName.Trim(),
+            Role = _newRole,
+            EmployeeId = _newEmployeeId > 0 ? _newEmployeeId : null,
+            IsActive = true,
+            PasswordHash = "",
+        };
+
+        await Admin.UpsertUserAsync(user, string.IsNullOrWhiteSpace(_newPassword) ? DatabaseSeeder.DefaultPassword : _newPassword);
+        _userMessage = $"کاربر «{user.Username}» ایجاد شد.";
+        _newUsername = "";
+        _newDisplayName = "";
+        _newPassword = DatabaseSeeder.DefaultPassword;
         await ReloadAsync();
     }
 

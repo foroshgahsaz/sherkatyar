@@ -11,7 +11,7 @@
             <span class="top-bar-link">@(CurrentUser.DisplayName ?? "کاربر")</span>
             @if (CurrentUser.CanManageAdmin)
             {
-                <a class="top-bar-link" href="/admin">مدیریت</a>
+                <a class="top-bar-link" href="/admin#users">مدیریت</a>
             }
             <button type="button" class="top-bar-link top-bar-btn" @onclick="LogoutAsync">خروج</button>
             <span class="top-bar-link icon-on-blue">

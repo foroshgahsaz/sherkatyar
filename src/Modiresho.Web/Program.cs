@@ -75,6 +75,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<ModireshoDbContext>();
     await db.Database.EnsureCreatedAsync();
+    await DatabaseSchemaPatcher.ApplyAsync(db);
     await DatabaseSeeder.SeedAsync(db);
     var assets = scope.ServiceProvider.GetRequiredService<AssetDomainService>();
     await assets.RefreshBookValuesAsync();

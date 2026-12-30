@@ -53,6 +53,8 @@ public sealed class ModireshoDbContext(DbContextOptions<ModireshoDbContext> opti
 
     public DbSet<KanbanTask> KanbanTasks => Set<KanbanTask>();
 
+    public DbSet<KanbanTaskAttachment> KanbanTaskAttachments => Set<KanbanTaskAttachment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppUser>(entity =>
@@ -110,5 +112,6 @@ public sealed class ModireshoDbContext(DbContextOptions<ModireshoDbContext> opti
 
         modelBuilder.Entity<KanbanColumn>(entity => entity.ToTable("kanban_columns"));
         modelBuilder.Entity<KanbanTask>(entity => entity.ToTable("kanban_tasks"));
+        modelBuilder.Entity<KanbanTaskAttachment>(entity => entity.ToTable("kanban_task_attachments"));
     }
 }
