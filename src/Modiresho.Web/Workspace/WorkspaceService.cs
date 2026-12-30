@@ -9,6 +9,7 @@ public sealed class WorkspaceService(ModireshoDbContext db)
     private static readonly LeaveWorkflowStatus[] PendingStatuses =
     [
         LeaveWorkflowStatus.PendingSupervisor,
+        LeaveWorkflowStatus.PendingHr,
         LeaveWorkflowStatus.PendingUnitManager,
         LeaveWorkflowStatus.PendingChiefExecutive,
     ];
@@ -21,6 +22,7 @@ public sealed class WorkspaceService(ModireshoDbContext db)
         new() { Key = "petty", Title = "تنخواه" },
         new() { Key = "personnel", Title = "پرسنل" },
         new() { Key = "assets", Title = "اموال" },
+        new() { Key = "team", Title = "تقویم تیمی" },
         new() { Key = "sent", Title = "موارد ارسال شده" },
         new() { Key = "junk", Title = "رد شده / بایگانی موقت", Count = "[۳]" },
         new() { Key = "drafts", Title = "پیش‌نویس‌ها", Count = "[۱۳]" },
@@ -57,6 +59,7 @@ public sealed class WorkspaceService(ModireshoDbContext db)
         {
             "personnel" => await GetEmployeeRowsAsync(cancellationToken),
             "assets" => await GetAssetRowsAsync(cancellationToken),
+            "team" => await GetTeamCalendarRowsAsync(cancellationToken),
             "petty" => await GetPettyRowsAsync(pendingOnly: false, cancellationToken),
             "sent" => await GetApprovedRowsAsync(cancellationToken),
             "inbox" or "pending" => await GetInboxRowsAsync(folderKey == "pending", cancellationToken),
@@ -157,6 +160,23 @@ public sealed class WorkspaceService(ModireshoDbContext db)
             Sender = e.PersonnelCode,
             Subject = $"{e.FullName} · {e.JobTitle ?? "—"} · واحد {e.OrganizationalUnit?.Name ?? "—"}",
             Date = e.HireDateShamsi,
+        }).ToList();
+    }
+
+    private async Task<IReadOnlyList<WorkspaceListRow>> GetTeamCalendarRowsAsync(CancellationToken cancellationToken)
+    {
+        var items = await db.TeamLeaveDays.AsNoTracking()
+            .Include(d => d.Employee)
+            .OrderByDescending(d => d.DateShamsi)
+            .ToListAsync(cancellationToken);
+
+        return items.Select(d => new WorkspaceListRow
+        {
+            Avatar = d.Employee?.AvatarLetter ?? "م",
+            AvatarColor = d.Employee?.AvatarColor ?? "#0078d4",
+            Sender = d.Employee?.FullName ?? "—",
+            Subject = $"{d.LeaveTypeName} · واحد {d.OrganizationalUnitId}",
+            Date = d.DateShamsi,
         }).ToList();
     }
 

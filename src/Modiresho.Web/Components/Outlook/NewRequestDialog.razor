@@ -1,5 +1,8 @@
 @rendermode InteractiveServer
 @inject Modiresho.Web.Workspace.NewRequestService NewRequest
+@inject Modiresho.Web.Auth.CurrentUserService CurrentUser
+@inject Modiresho.Web.Services.FileStorageService FileStorage
+@inject Modiresho.Web.Services.LeaveQuotaService LeaveQuota
 
 @if (Visible)
 {
@@ -17,9 +20,27 @@
                 {
                     case Modiresho.Web.Workspace.NewRequestKind.Leave:
                         <label class="dialog-field">
+                            <span>پرسنل</span>
+                            <select @bind="_leaveEmployeeId" @bind:after="OnLeaveEmployeeChanged">
+                                <option value="0">— نام دستی —</option>
+                                @foreach (var employee in _employees)
+                                {
+                                    <option value="@employee.Id">@employee.FullName (@employee.PersonnelCode)</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="dialog-field">
                             <span>نام درخواست‌دهنده</span>
                             <input type="text" @bind="_leaveEmployeeName" />
                         </label>
+                        <label class="dialog-field">
+                            <span>تعداد روز</span>
+                            <input type="number" @bind="_leaveDayCount" step="0.5" />
+                        </label>
+                        @if (_leaveRemainingDays is not null)
+                        {
+                            <p class="dialog-hint">مانده استحقاقی سال جاری: @_leaveRemainingDays.Value روز</p>
+                        }
                         <label class="dialog-field">
                             <span>نوع مرخصی</span>
                             <select @bind="_leaveTypeId">
@@ -70,9 +91,20 @@
                             </label>
                         </div>
                         <label class="dialog-field">
-                            <span>شرح ردیف</span>
+                            <span>شرح ردیف ۱</span>
                             <input type="text" @bind="_pettyLineDescription" />
                         </label>
+                        <div class="dialog-row">
+                            <label class="dialog-field">
+                                <span>ردیف ۲ (اختیاری)</span>
+                                <input type="text" @bind="_pettyLine2Description" />
+                            </label>
+                            <label class="dialog-field">
+                                <span>مبلغ ۲</span>
+                                <input type="number" @bind="_pettyLine2Amount" />
+                            </label>
+                        </div>
+                        <label class="dialog-field">پیوست فاکتور <InputFile OnChange="OnPettyFileAsync" /></label>
                         break;
 
                     case Modiresho.Web.Workspace.NewRequestKind.Asset:
@@ -184,12 +216,16 @@
         _ => "درخواست جدید",
     };
 
+    private IReadOnlyList<Modiresho.Web.Data.Entities.Employee> _employees = [];
     private IReadOnlyList<Modiresho.Web.Data.Entities.LeaveTypeDefinition> _leaveTypes = [];
     private IReadOnlyList<Modiresho.Web.Data.Entities.PettyCashFund> _pettyFunds = [];
     private IReadOnlyList<Modiresho.Web.Data.Entities.AssetCategory> _assetCategories = [];
     private IReadOnlyList<Modiresho.Web.Data.Entities.OrganizationalUnit> _units = [];
 
+    private int _leaveEmployeeId;
     private string _leaveEmployeeName = "";
+    private decimal _leaveDayCount = 1;
+    private decimal? _leaveRemainingDays;
     private int _leaveTypeId;
     private string _leaveFrom = "";
     private string _leaveTo = "";
@@ -200,6 +236,9 @@
     private string _pettyDate = "";
     private decimal _pettyAmount;
     private string _pettyLineDescription = "";
+    private string _pettyLine2Description = "";
+    private decimal _pettyLine2Amount;
+    private int? _pettyAttachmentFileId;
 
     private string _assetCode = "";
     private string _assetName = "";
@@ -232,7 +271,13 @@
 
     private async Task LoadLookupsAsync()
     {
+        _employees = await NewRequest.GetEmployeesAsync();
         _leaveTypes = await NewRequest.GetLeaveTypesAsync();
+        if (_leaveEmployeeId == 0 && CurrentUser.EmployeeId is int employeeId)
+        {
+            _leaveEmployeeId = employeeId;
+            await OnLeaveEmployeeChanged();
+        }
         if (_leaveTypes.Count > 0 && _leaveTypeId == 0)
         {
             _leaveTypeId = _leaveTypes[0].Id;
@@ -265,11 +310,15 @@
                     }
 
                     var typeName = _leaveTypes.FirstOrDefault(t => t.Id == _leaveTypeId)?.Name ?? "استحقاقی";
+                    int? employeeIdArg = _leaveEmployeeId > 0 ? _leaveEmployeeId : null;
                     await NewRequest.CreateLeaveRequestAsync(
+                        employeeIdArg,
                         _leaveEmployeeName.Trim(),
+                        _leaveTypeId,
                         typeName,
                         _leaveFrom.Trim(),
                         string.IsNullOrWhiteSpace(_leaveTo) ? _leaveFrom.Trim() : _leaveTo.Trim(),
+                        _leaveDayCount,
                         _leaveDescription);
                     break;
 
@@ -280,12 +329,23 @@
                         return;
                     }
 
+                    var lines = new List<Modiresho.Web.Workspace.PettyCashLineInput>
+                    {
+                        new(string.IsNullOrWhiteSpace(_pettyLineDescription) ? _pettyTitle : _pettyLineDescription.Trim(), _pettyAmount, null, null, _pettyAttachmentFileId),
+                    };
+                    if (_pettyLine2Amount > 0)
+                    {
+                        lines.Add(new(_pettyLine2Description, _pettyLine2Amount, null, null, null));
+                    }
+
                     await NewRequest.CreatePettyCashExpenseAsync(
                         _pettyFundId,
+                        CurrentUser.EmployeeId,
                         _pettyTitle.Trim(),
                         string.IsNullOrWhiteSpace(_pettyDate) ? "۱۴۰۴/۱۰/۱۰" : _pettyDate.Trim(),
-                        _pettyAmount,
-                        string.IsNullOrWhiteSpace(_pettyLineDescription) ? _pettyTitle : _pettyLineDescription.Trim());
+                        null,
+                        null,
+                        lines);
                     break;
 
                 case Modiresho.Web.Workspace.NewRequestKind.Asset:
@@ -333,6 +393,34 @@
         {
             _saving = false;
         }
+    }
+
+    private async Task OnLeaveEmployeeChanged()
+    {
+        if (_leaveEmployeeId <= 0)
+        {
+            _leaveRemainingDays = null;
+            return;
+        }
+
+        var employee = _employees.FirstOrDefault(e => e.Id == _leaveEmployeeId);
+        if (employee is not null)
+        {
+            _leaveEmployeeName = employee.FullName;
+        }
+
+        if (_leaveTypeId > 0)
+        {
+            _leaveRemainingDays = await LeaveQuota.GetRemainingDaysAsync(_leaveEmployeeId, _leaveTypeId, Modiresho.Web.Services.LeaveQuotaService.DefaultYearShamsi);
+        }
+    }
+
+    private async Task OnPettyFileAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        await using var stream = file.OpenReadStream(8 * 1024 * 1024);
+        var stored = await FileStorage.SaveAsync(stream, file.Name, file.ContentType, CurrentUser.UserId);
+        _pettyAttachmentFileId = stored.Id;
     }
 
     private async Task Cancel() => await OnClose.InvokeAsync();

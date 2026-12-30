@@ -1,0 +1,49 @@
+@page "/login"
+@using Microsoft.AspNetCore.Authorization
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
+@inject Modiresho.Web.Auth.LoginService Login
+@inject NavigationManager Navigation
+
+<div class="login-page">
+    <div class="login-card">
+        <h1>مدیرشو</h1>
+        <p class="login-sub">ورود به کارتابل شرکت (شبکه داخلی)</p>
+        <label>
+            نام کاربری
+            <input type="text" @bind="_username" autocomplete="username" />
+        </label>
+        <label>
+            رمز عبور
+            <input type="password" @bind="_password" autocomplete="current-password" />
+        </label>
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <p class="login-error">@_error</p>
+        }
+        <button type="button" class="login-btn" disabled="@_busy" @onclick="SubmitAsync">ورود</button>
+        <p class="login-hint">کاربران نمونه: admin / sara / reza — رمز پیش‌فرض: <code>modiresho123</code></p>
+    </div>
+</div>
+
+@code {
+    private string _username = "";
+    private string _password = "";
+    private string? _error;
+    private bool _busy;
+
+    private async Task SubmitAsync()
+    {
+        _busy = true;
+        _error = null;
+        var (ok, err) = await Login.SignInAsync(_username, _password);
+        _busy = false;
+        if (!ok)
+        {
+            _error = err;
+            return;
+        }
+
+        Navigation.NavigateTo("/", forceLoad: true);
+    }
+}

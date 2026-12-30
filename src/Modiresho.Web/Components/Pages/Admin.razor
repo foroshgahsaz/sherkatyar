@@ -1,0 +1,24 @@
+@page "/admin"
+@using Microsoft.AspNetCore.Authorization
+@using Modiresho.Web.Auth
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+<PageTitle>مدیریت — مدیرشو</PageTitle>
+
+@if (!_allowed)
+{
+    <p>دسترسی محدود به مدیر سیستم و HR.</p>
+}
+else
+{
+    <Modiresho.Web.Components.Admin.AdminConsole />
+}
+
+@code {
+    [Inject] private CurrentUserService CurrentUser { get; set; } = null!;
+
+    private bool _allowed;
+
+    protected override void OnInitialized() => _allowed = CurrentUser.CanManageAdmin;
+}
