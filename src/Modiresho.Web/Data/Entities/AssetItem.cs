@@ -29,6 +29,8 @@ public sealed class AssetItem
 
     public int? OrganizationalUnitId { get; set; }
 
+    public OrganizationalUnit? OrganizationalUnit { get; set; }
+
     public AssetStatus Status { get; set; } = AssetStatus.Active;
 
     public string? PurchaseDateShamsi { get; set; }
