@@ -524,3 +524,238 @@
     opacity: 0.6;
     cursor: not-allowed;
 }
+
+/* ——— Kanban / Planner (وظایف) ——— */
+
+.modiresho-outlook .content-area--kanban {
+    background-color: #f3f2f1;
+}
+
+.modiresho-outlook .kanban-host {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.modiresho-outlook .kanban-root {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    direction: rtl;
+}
+
+.modiresho-outlook .kanban-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 20px;
+    background: #ffffff;
+    border-bottom: 1px solid #edebe9;
+    flex-shrink: 0;
+}
+
+.modiresho-outlook .kanban-toolbar h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: #323130;
+}
+
+.modiresho-outlook .kanban-columns {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 14px;
+    padding: 16px 20px 20px;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.modiresho-outlook .kanban-column {
+    flex: 0 0 min(300px, 78vw);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: #f3f2f1;
+    border-radius: 8px;
+    border: 1px solid #e1dfdd;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.modiresho-outlook .kanban-column-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #323130;
+    background: #faf9f8;
+    border-bottom: 1px solid #edebe9;
+    border-radius: 8px 8px 0 0;
+    flex-shrink: 0;
+}
+
+.modiresho-outlook .kanban-count {
+    font-size: 11px;
+    font-weight: 600;
+    color: #605e5c;
+    background: #edebe9;
+    padding: 2px 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+}
+
+.modiresho-outlook .kanban-cards {
+    flex: 1;
+    min-height: 80px;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.modiresho-outlook .kanban-empty {
+    margin: 12px 8px;
+    font-size: 11px;
+    color: #a19f9d;
+    text-align: center;
+    line-height: 1.5;
+}
+
+.modiresho-outlook .kanban-card {
+    background: #ffffff;
+    border: 1px solid #edebe9;
+    border-radius: 6px;
+    padding: 10px 12px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    cursor: pointer;
+    transition: box-shadow 0.15s ease, transform 0.15s ease;
+    border-right: 3px solid #0067b8;
+}
+
+.modiresho-outlook .kanban-card:hover {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
+    transform: translateY(-1px);
+}
+
+.modiresho-outlook .kanban-card.priority-low {
+    border-right-color: #8a8886;
+}
+
+.modiresho-outlook .kanban-card.priority-normal {
+    border-right-color: #0067b8;
+}
+
+.modiresho-outlook .kanban-card.priority-high {
+    border-right-color: #ca5010;
+}
+
+.modiresho-outlook .kanban-card.priority-urgent {
+    border-right-color: #a4262c;
+}
+
+.modiresho-outlook .kanban-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.modiresho-outlook .kanban-card h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+    color: #323130;
+    flex: 1;
+}
+
+.modiresho-outlook .kanban-priority-tag {
+    flex-shrink: 0;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #eff6fc;
+    color: #0067b8;
+}
+
+.modiresho-outlook .kanban-card.priority-high .kanban-priority-tag {
+    background: #fdf2eb;
+    color: #ca5010;
+}
+
+.modiresho-outlook .kanban-card.priority-urgent .kanban-priority-tag {
+    background: #fde7e9;
+    color: #a4262c;
+}
+
+.modiresho-outlook .kanban-card.priority-low .kanban-priority-tag {
+    background: #f3f2f1;
+    color: #605e5c;
+}
+
+.modiresho-outlook .kanban-card-desc {
+    margin: 0 0 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #605e5c;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.modiresho-outlook .kanban-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    color: #605e5c;
+    margin-top: 4px;
+}
+
+.modiresho-outlook .kanban-due {
+    direction: ltr;
+    unicode-bidi: plaintext;
+    background: #faf9f8;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid #edebe9;
+}
+
+.modiresho-outlook .kanban-card-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #f3f2f1;
+}
+
+.modiresho-outlook .kanban-card-actions button {
+    border: 1px solid #edebe9;
+    background: #faf9f8;
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 11px;
+    cursor: pointer;
+    color: #323130;
+    font-family: inherit;
+}
+
+.modiresho-outlook .kanban-card-actions button:hover {
+    background: #edebe9;
+}

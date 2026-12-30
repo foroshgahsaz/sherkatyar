@@ -28,14 +28,20 @@
                         @foreach (var task in cards)
                         {
                             <article class="kanban-card priority-@task.Priority.ToString().ToLowerInvariant()" @onclick="() => SelectTask(task)">
-                                <h3>@task.Title</h3>
+                                <div class="kanban-card-top">
+                                    <h3>@task.Title</h3>
+                                    <span class="kanban-priority-tag">@PriorityLabel(task.Priority)</span>
+                                </div>
                                 @if (!string.IsNullOrWhiteSpace(task.Description))
                                 {
-                                    <p>@task.Description</p>
+                                    <p class="kanban-card-desc">@task.Description</p>
                                 }
-                                <footer>
-                                    <span>@(task.Assignee?.FullName ?? "بدون مسئول")</span>
-                                    <span>@task.DueDateShamsi</span>
+                                <footer class="kanban-card-meta">
+                                    <span class="kanban-assignee">@(task.Assignee?.FullName ?? "بدون مسئول")</span>
+                                    @if (!string.IsNullOrWhiteSpace(task.DueDateShamsi))
+                                    {
+                                        <span class="kanban-due">@task.DueDateShamsi</span>
+                                    }
                                 </footer>
                                 <div class="kanban-card-actions" @onclick:stopPropagation="true">
                                     @if (_prevColumnId(task) is int prev)
@@ -48,6 +54,10 @@
                                     }
                                 </div>
                             </article>
+                        }
+                        @if (cards.Count == 0)
+                        {
+                            <p class="kanban-empty">کارت جدید با «وظیفه جدید» اضافه کنید.</p>
                         }
                     </div>
                 </section>
@@ -211,6 +221,15 @@
         _selected = null;
         await ReloadAsync();
     }
+
+    private static string PriorityLabel(TaskPriority priority) => priority switch
+    {
+        TaskPriority.Low => "کم",
+        TaskPriority.Normal => "معمول",
+        TaskPriority.High => "زیاد",
+        TaskPriority.Urgent => "فوری",
+        _ => "معمول",
+    };
 
     private async Task CreateAsync()
     {
