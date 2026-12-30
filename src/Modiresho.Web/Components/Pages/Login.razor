@@ -1,7 +1,8 @@
 @page "/login"
 @using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.WebUtilities
 @attribute [AllowAnonymous]
-@rendermode InteractiveServer
+@rendermode @(new InteractiveServerRenderMode(prerender: true))
 @inject Modiresho.Web.Auth.LoginService LoginService
 @inject NavigationManager Navigation
 

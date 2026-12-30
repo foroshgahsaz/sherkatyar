@@ -14,7 +14,7 @@
 
 <body>
     <FluentDesignTheme @rendermode="InteractiveServer" />
-    <Routes @rendermode="InteractiveServer" />
+    <Routes @rendermode="@(new InteractiveServerRenderMode(prerender: true))" />
     <script src="_framework/blazor.web.js"></script>
 </body>
 

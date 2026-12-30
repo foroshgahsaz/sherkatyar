@@ -1,10 +1,23 @@
-﻿<Router AppAssembly="typeof(Program).Assembly">
+﻿@using Modiresho.Web.Components
+
+<Router AppAssembly="typeof(Program).Assembly">
     <Found Context="routeData">
-        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
-            <NotAuthorized>
-                <LoginRedirect />
-            </NotAuthorized>
-        </AuthorizeRouteView>
+        @if (RouteAuthorization.AllowsAnonymous(routeData))
+        {
+            <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        }
+        else
+        {
+            <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+                <NotAuthorized>
+                    <LoginRedirect />
+                </NotAuthorized>
+            </AuthorizeRouteView>
+        }
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
+    <NotFound>
+        <PageTitle>یافت نشد — مدیرشو</PageTitle>
+        <p class="login-error" style="padding:2rem">صفحه یافت نشد.</p>
+    </NotFound>
 </Router>
