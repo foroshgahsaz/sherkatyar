@@ -307,7 +307,7 @@ public sealed class WorkspaceService(ModireshoDbContext db, CurrentUserService c
         {
             Avatar = "S",
             AvatarColor = "#8764b8",
-            Sender = "system@modiresho.local",
+            Sender = AppBranding.SystemMailFrom,
             Subject = "خروجی اکسل اموال برای حسابداری",
             Date = "28/08/1403",
         },

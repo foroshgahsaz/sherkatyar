@@ -365,7 +365,7 @@ public static class DatabaseSeeder
                 {
                     BoardId = board.Id,
                     ColumnId = done.Id,
-                    Title = "نصب به‌روزرسانی مدیرشو روی سرور LAN",
+                    Title = "نصب به‌روزرسانی شرکت‌یار روی سرور LAN",
                     AssigneeEmployeeId = reza.Id,
                     Priority = TaskPriority.Urgent,
                     DueDateShamsi = "۱۴۰۴/۱۰/۱۰",
