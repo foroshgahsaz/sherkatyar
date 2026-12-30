@@ -1,0 +1,42 @@
+@inject Modiresho.Web.Auth.CurrentUserService CurrentUser
+@inject NavigationManager Navigation
+
+<div class="modiresho-outlook admin-outlook">
+    <header class="top-bar">
+        <div class="top-bar-right">
+            <span class="logo">مدیرشو</span>
+            <span class="top-bar-link">مدیریت سیستم</span>
+            <a class="top-bar-link" href="/">بازگشت به کارتابل</a>
+            <button type="button" class="top-bar-link top-bar-btn" @onclick="Logout">خروج</button>
+        </div>
+        <div class="search-box">
+            <span class="top-bar-link">@(CurrentUser.DisplayName ?? "کاربر")</span>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <aside class="sidebar-right admin-sidebar">
+            <div class="account-name">
+                <span>تنظیمات و داده‌ها</span>
+            </div>
+            <a class="folder-item admin-nav-item" href="/admin#users">کاربران و ورود</a>
+            <a class="folder-item admin-nav-item" href="/admin#backups">بک‌آپ</a>
+            <a class="folder-item admin-nav-item" href="/admin#asset-groups">گروه‌های اموال</a>
+            <a class="folder-item admin-nav-item" href="/admin#assets">ثبت / ورود اموال</a>
+            <a class="folder-item admin-nav-item" href="/admin#leave">مرخصی</a>
+            <a class="folder-item admin-nav-item" href="/admin#petty">تنخواه</a>
+            <a class="folder-item admin-nav-item" href="/admin#reports">گزارش CSV</a>
+            <a class="folder-item admin-nav-item" href="/admin#docs">مدارک پرسنل</a>
+        </aside>
+
+        <main class="content-area admin-content-area">
+            @ChildContent
+        </main>
+    </div>
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private void Logout() => Navigation.NavigateTo("/auth/logout", forceLoad: true);
+}

@@ -19,6 +19,7 @@ public static class DatabaseSchemaPatcher
 
         await EnsureColumnAsync(db, "kanban_tasks", "WorkReport", "TEXT", cancellationToken);
         await EnsureColumnAsync(db, "kanban_tasks", "ChecklistJson", "TEXT", cancellationToken);
+        await EnsureColumnAsync(db, "kanban_tasks", "WorkReportLogJson", "TEXT", cancellationToken);
     }
 
     private static async Task EnsureColumnAsync(

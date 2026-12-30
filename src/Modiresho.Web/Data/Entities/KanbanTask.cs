@@ -46,6 +46,9 @@ public sealed class KanbanTask
     /// <summary>JSON آرایهٔ آیتم‌های چک‌لیست: [{ "text": "...", "done": true }]</summary>
     public string? ChecklistJson { get; set; }
 
+  /// <summary>JSON آرایه گزارش‌ها: [{ "text", "atUtc", "author" }]</summary>
+    public string? WorkReportLogJson { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;

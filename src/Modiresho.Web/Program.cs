@@ -67,6 +67,7 @@ builder.Services.AddScoped<KanbanService>();
 builder.Services.AddSingleton<QrCodeService>();
 builder.Services.Configure<BackupOptions>(builder.Configuration.GetSection(BackupOptions.SectionName));
 builder.Services.AddSingleton<BackupService>();
+builder.Services.AddScoped<AssetImportService>();
 builder.Services.AddHostedService<PeriodicBackupBackgroundService>();
 
 var app = builder.Build();

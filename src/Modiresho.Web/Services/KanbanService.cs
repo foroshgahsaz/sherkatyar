@@ -92,11 +92,13 @@ public sealed class KanbanService(ModireshoDbContext db, CurrentUserService curr
         task.Title = model.Title;
         task.Description = model.Description;
         task.AssigneeEmployeeId = model.AssigneeEmployeeId;
+        task.ColumnId = model.ColumnId;
         task.Priority = model.Priority;
         task.DueDateShamsi = model.DueDateShamsi;
         task.Tags = model.Tags;
         task.WorkReport = model.WorkReport;
         task.ChecklistJson = model.ChecklistJson;
+        task.WorkReportLogJson = model.WorkReportLogJson;
         task.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
     }

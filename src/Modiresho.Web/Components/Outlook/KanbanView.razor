@@ -67,39 +67,55 @@
         </div>
     }
 
-    @if (_selected is not null)
+    @if (_selected is not null && _board is not null)
     {
         <div class="kanban-detail dialog-overlay" @onclick="() => _selected = null">
-            <div class="dialog-panel dialog-panel--wide" @onclick:stopPropagation="true">
-                <header class="dialog-header">
-                    <h2>جزئیات وظیفه</h2>
+            <div class="task-sheet" @onclick:stopPropagation="true">
+                <header class="task-sheet-header">
+                    <h2>مشخصات وظیفه</h2>
+                    <span class="task-sheet-pill">@PriorityLabel(_selected.Priority)</span>
                 </header>
-                <div class="dialog-body">
-                    <label class="dialog-field"><span>عنوان</span><input @bind="_selected.Title" /></label>
-                    <label class="dialog-field"><span>شرح</span><textarea rows="3" @bind="_selected.Description"></textarea></label>
-                    <label class="dialog-field">
-                        <span>مسئول</span>
-                        <select @bind="_selected.AssigneeEmployeeId">
-                            <option value="">—</option>
-                            @foreach (var employee in _employees)
-                            {
-                                <option value="@employee.Id">@employee.FullName</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="dialog-field">
-                        <span>اولویت</span>
-                        <select @bind="_selected.Priority">
-                            @foreach (var p in Enum.GetValues<TaskPriority>())
-                            {
-                                <option value="@p">@PriorityLabel(p)</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="dialog-field"><span>موعد (شمسی)</span><ShamsiDateInput @bind-Value="_selected.DueDateShamsi" /></label>
 
-                    <div class="dialog-field">
-                        <span>چک‌لیست کارها</span>
+                <div class="task-sheet-body">
+                    <label class="task-sheet-field">
+                        <span>عنوان فعالیت</span>
+                        <input type="text" @bind="_selected.Title" />
+                    </label>
+
+                    <div class="task-sheet-toolbar">
+                        <label class="task-sheet-inline">
+                            <span>مسئول</span>
+                            <select @bind="_selected.AssigneeEmployeeId">
+                                <option value="">—</option>
+                                @foreach (var employee in _employees)
+                                {
+                                    <option value="@employee.Id">@employee.FullName</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="task-sheet-inline">
+                            <span>لیست بورد</span>
+                            <select @bind="_selected.ColumnId">
+                                @foreach (var column in _board.Columns.OrderBy(c => c.SortOrder))
+                                {
+                                    <option value="@column.Id">@column.Title</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="task-sheet-inline">
+                            <span>موعد</span>
+                            <ShamsiDateInput @bind-Value="_selected.DueDateShamsi" />
+                        </label>
+                    </div>
+
+                    <div class="task-progress">
+                        <span>درصد پیشرفت</span>
+                        <div class="task-progress-track"><div class="task-progress-fill" style="width:@($"{ChecklistProgressPercent()}%")"></div></div>
+                        <span>@ChecklistProgressPercent()%</span>
+                    </div>
+
+                    <div class="task-sheet-block">
+                        <span class="task-sheet-block-title">چک‌لیست</span>
                         <ul class="kanban-checklist">
                             @foreach (var item in _checklist)
                             {
@@ -109,25 +125,49 @@
                                 </li>
                             }
                         </ul>
-                        <button type="button" class="dialog-btn" @onclick="AddChecklistItem">افزودن آیتم</button>
+                        <button type="button" class="task-link-btn" @onclick="AddChecklistItem">+ افزودن آیتم</button>
                     </div>
 
-                    <label class="dialog-field"><span>گزارش انجام‌دهنده (چه کارهایی انجام شد)</span><textarea rows="5" @bind="_selected.WorkReport" placeholder="مسئول وظیفه اینجا گزارش می‌نویسد…"></textarea></label>
-
-                    <div class="dialog-field">
-                        <span>پیوست‌ها</span>
+                    <div class="task-sheet-block task-report-block">
+                        <span class="task-sheet-block-title">ثبت گزارش</span>
+                        @foreach (var entry in _reportLog)
+                        {
+                            <article class="task-report-entry">
+                                <header>
+                                    <strong>@entry.Author</strong>
+                                    <span>@FormatReportTime(entry.AtUtc)</span>
+                                </header>
+                                <p>@entry.Text</p>
+                            </article>
+                        }
+                        <textarea class="task-report-compose" rows="3" @bind="_newReportText" placeholder="درج گزارش یا نظر شما…"></textarea>
+                        <div class="task-report-actions">
+                            <label class="task-attach-btn">
+                                پیوست
+                                <InputFile OnChange="OnTaskFileAsync" />
+                            </label>
+                            @if (_attachments.Count > 0)
+                            {
+                                <span class="task-attach-count">@_attachments.Count فایل</span>
+                            }
+                        </div>
                         <ul class="kanban-attachments">
                             @foreach (var file in _attachments)
                             {
                                 <li><a href="/api/files/@file.StoredFileId" target="_blank">@(file.StoredFile?.OriginalFileName ?? "فایل")</a></li>
                             }
                         </ul>
-                        <InputFile OnChange="OnTaskFileAsync" />
                     </div>
+
+                    <label class="task-sheet-field">
+                        <span>شرح تکمیلی</span>
+                        <textarea rows="2" @bind="_selected.Description"></textarea>
+                    </label>
                 </div>
-                <footer class="dialog-footer">
-                    <button type="button" class="dialog-btn" @onclick="() => _selected = null">بستن</button>
-                    <button type="button" class="dialog-btn primary" @onclick="SaveSelectedAsync">ذخیره</button>
+
+                <footer class="task-sheet-footer">
+                    <button type="button" class="task-btn task-btn-ghost" @onclick="() => _selected = null">بستن</button>
+                    <button type="button" class="task-btn task-btn-primary" @onclick="SaveSelectedAsync">ذخیره</button>
                 </footer>
             </div>
         </div>
@@ -176,6 +216,8 @@
     private List<Employee> _employees = [];
     private KanbanTask? _selected;
     private List<KanbanChecklistItem> _checklist = [];
+    private List<KanbanReportEntry> _reportLog = [];
+    private string _newReportText = "";
     private List<KanbanTaskAttachment> _attachments = [];
     private bool _showCreate;
     private string _newTitle = "";
@@ -236,6 +278,8 @@
         }
 
         _attachments = (await Kanban.GetAttachmentsAsync(task.Id)).ToList();
+        _reportLog = KanbanReportLog.Parse(task.WorkReportLogJson);
+        _newReportText = "";
         _selected = new KanbanTask
         {
             Id = task.Id,
@@ -248,8 +292,29 @@
             DueDateShamsi = task.DueDateShamsi,
             WorkReport = task.WorkReport,
             ChecklistJson = task.ChecklistJson,
+            WorkReportLogJson = task.WorkReportLogJson,
             CreatedByUserId = task.CreatedByUserId,
         };
+    }
+
+    private int ChecklistProgressPercent()
+    {
+        var items = _checklist.Where(i => !string.IsNullOrWhiteSpace(i.Text)).ToList();
+        if (items.Count == 0)
+        {
+            return 0;
+        }
+
+        var done = items.Count(i => i.Done);
+        return (int)Math.Round(100m * done / items.Count);
+    }
+
+    private static string FormatReportTime(DateTime utc)
+    {
+        var local = utc.ToLocalTime();
+        var datePart = PersianDateFormatting.Format(local);
+        var timePart = PersianDateFormatting.ToPersianDigits(local.ToString("HH:mm"));
+        return $"{datePart} — {timePart}";
     }
 
     private void AddChecklistItem() => _checklist.Add(new KanbanChecklistItem());
@@ -276,6 +341,18 @@
         }
 
         _selected.ChecklistJson = KanbanChecklist.Serialize(_checklist.Where(i => !string.IsNullOrWhiteSpace(i.Text)));
+        if (!string.IsNullOrWhiteSpace(_newReportText))
+        {
+            _reportLog.Add(new KanbanReportEntry
+            {
+                Text = _newReportText.Trim(),
+                AtUtc = DateTime.UtcNow,
+                Author = CurrentUser.DisplayName ?? CurrentUser.Username ?? "کاربر",
+            });
+            _selected.WorkReport = _newReportText.Trim();
+        }
+
+        _selected.WorkReportLogJson = KanbanReportLog.Serialize(_reportLog);
         await Kanban.UpdateTaskAsync(_selected);
         _selected = null;
         await ReloadAsync();

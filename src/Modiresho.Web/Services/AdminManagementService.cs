@@ -84,6 +84,35 @@ public sealed class AdminManagementService(ModireshoDbContext db)
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<AssetCategory>> ListAssetCategoriesAsync(CancellationToken cancellationToken = default) =>
+        await db.AssetCategories.OrderBy(c => c.Name).AsNoTracking().ToListAsync(cancellationToken);
+
+    public async Task UpsertAssetCategoryAsync(AssetCategory model, CancellationToken cancellationToken = default)
+    {
+        if (model.Id == 0)
+        {
+            db.AssetCategories.Add(model);
+        }
+        else
+        {
+            db.AssetCategories.Update(model);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<int> CreateAssetManualAsync(AssetItem asset, CancellationToken cancellationToken = default)
+    {
+        if (await db.Assets.AnyAsync(a => a.AssetCode == asset.AssetCode, cancellationToken))
+        {
+            throw new InvalidOperationException("کد اموال تکراری است.");
+        }
+
+        db.Assets.Add(asset);
+        await db.SaveChangesAsync(cancellationToken);
+        return asset.Id;
+    }
+
     public async Task AddEmployeeDocumentAsync(EmployeeDocument document, CancellationToken cancellationToken = default)
     {
         db.EmployeeDocuments.Add(document);
