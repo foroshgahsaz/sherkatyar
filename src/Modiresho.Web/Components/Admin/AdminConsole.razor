@@ -4,6 +4,8 @@
 @inject Modiresho.Web.Data.ModireshoDbContext Db
 @inject Modiresho.Web.Services.FileStorageService Files
 @inject Modiresho.Web.Auth.CurrentUserService CurrentUser
+@inject Modiresho.Web.Services.BackupService Backup
+@inject Microsoft.Extensions.Options.IOptions<Modiresho.Web.Services.BackupOptions> BackupSettings
 
 <div class="admin-console">
     <header>
@@ -60,6 +62,41 @@
     </section>
 
     <section>
+        <h2>بک‌آپ و بازیابی</h2>
+        <p class="admin-hint">بک‌آپ خودکار هر @BackupIntervalHours ساعت (نگهداری @BackupRetentionCount فایل). شامل پایگاه داده و فایل‌های آپلودشده.</p>
+        @if (!string.IsNullOrEmpty(_backupMessage))
+        {
+            <p class="login-error">@_backupMessage</p>
+        }
+        <div class="admin-row">
+            <button type="button" @onclick="CreateBackupAsync" disabled="@_backupBusy">بک‌آپ الان</button>
+        </div>
+        <table class="admin-table">
+            <thead>
+                <tr><th>فایل</th><th>حجم</th><th>تاریخ</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var item in _backups)
+                {
+                    <tr>
+                        <td>@item.FileName</td>
+                        <td>@(item.SizeBytes / 1024) KB</td>
+                        <td>@item.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                        <td><a href="@($"/api/admin/backup/download/{item.FileName}")" target="_blank">دانلود</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (_backups.Count == 0)
+        {
+            <p>هنوز بک‌آپی ثبت نشده است.</p>
+        }
+        <h3>بارگذاری و بازیابی</h3>
+        <p class="admin-hint">فقط فایل ZIP تولیدشده توسط مدیرشو را بارگذاری کنید. پس از بازیابی در صورت نیاز سرویس را یک بار ری‌استارت کنید.</p>
+        <InputFile OnChange="OnBackupRestoreAsync" accept=".zip" />
+    </section>
+
+    <section>
         <h2>گزارش‌ها (CSV)</h2>
         <p>
             <a href="/api/reports/leave-balances.csv" target="_blank">مانده مرخصی</a> ·
@@ -94,6 +131,11 @@
     private int _docEmployeeId;
     private string _docTitle = "مدرک";
     private int? _annualTypeId;
+    private List<Modiresho.Web.Services.BackupInfo> _backups = [];
+    private string? _backupMessage;
+    private bool _backupBusy;
+    private int BackupIntervalHours => Math.Max(1, BackupSettings.Value.IntervalHours);
+    private int BackupRetentionCount => Math.Max(1, BackupSettings.Value.RetentionCount);
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
 
@@ -113,6 +155,8 @@
         }
 
         _annualTypeId = await Db.LeaveTypes.Where(t => t.Name == "استحقاقی").Select(t => (int?)t.Id).FirstOrDefaultAsync();
+        _backups = Backup.ListBackups().ToList();
+
         if (_annualTypeId is int typeId)
         {
             _quotaRows = await Db.Employees.AsNoTracking()
@@ -159,6 +203,51 @@
     {
         await PettyLedger.SettleAsync(_fundId, _fundAmount, _fundDate, "تسویه دستی");
         await ReloadAsync();
+    }
+
+    private async Task CreateBackupAsync()
+    {
+        _backupBusy = true;
+        _backupMessage = null;
+        try
+        {
+            var info = await Backup.CreateBackupAsync();
+            _backupMessage = $"بک‌آپ ذخیره شد: {info.FileName}";
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _backupMessage = "خطا در بک‌آپ: " + ex.Message;
+        }
+        finally
+        {
+            _backupBusy = false;
+        }
+    }
+
+    private async Task OnBackupRestoreAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        _backupBusy = true;
+        _backupMessage = null;
+        try
+        {
+            await using var stream = file.OpenReadStream(500 * 1024 * 1024);
+            var (ok, message) = await Backup.RestoreAsync(stream);
+            _backupMessage = message;
+            if (ok)
+            {
+                await ReloadAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _backupMessage = "خطا در بازیابی: " + ex.Message;
+        }
+        finally
+        {
+            _backupBusy = false;
+        }
     }
 
     private async Task OnDocUploadAsync(InputFileChangeEventArgs args)

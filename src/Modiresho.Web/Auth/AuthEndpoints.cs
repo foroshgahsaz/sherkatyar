@@ -9,8 +9,8 @@ internal static class AuthEndpoints
 {
     public static void MapAuthEndpoints(this WebApplication app)
     {
-        app.MapPost("/auth/login", LoginAsync).AllowAnonymous().DisableAntiforgery();
-        app.MapGet("/auth/logout", LogoutAsync).RequireAuthorization();
+        app.MapPost("/auth/login", (Delegate)LoginAsync).AllowAnonymous().DisableAntiforgery();
+        app.MapGet("/auth/logout", (Delegate)LogoutAsync).RequireAuthorization();
     }
 
     private static async Task<IResult> LoginAsync(
