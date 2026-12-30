@@ -39,16 +39,7 @@
                 </button>
             }
         </div>
-        <div class="toolbar">
-            <div class="toolbar-actions">
-                @foreach (var action in _toolbarActions)
-                {
-                    <span class="toolbar-item icon-muted">
-                        <FluentIcon Value="@action.Icon" />
-                        @action.Label
-                    </span>
-                }
-            </div>
+        <div class="toolbar toolbar--slim">
             <button type="button" class="btn-new-mail" @onclick="OpenNewRequestDialog">
                 <FluentIcon Value="@(new Icons.Regular.Size20.Edit())" Color="Color.Custom" CustomColor="#ffffff" />
                 @NewRequestButtonLabel
@@ -93,6 +84,12 @@
                     }
                 </button>
             }
+            <button type="button" class="folder-item folder-item--new" @onclick="OpenNewFolderDialog">
+                <span class="folder-item-label icon-muted">
+                    <FluentIcon Value="@(new Icons.Regular.Size16.FolderAdd())" />
+                    پوشه جدید
+                </span>
+            </button>
         </aside>
 
         <main class="content-area @(_folderKey == "tasks" ? "content-area--kanban" : null)">
@@ -144,6 +141,21 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @if (!FilteredRows.Any())
+                        {
+                            <tr>
+                                <td colspan="4" class="list-empty-hint">
+                                    @if (_folderKey.StartsWith("custom-", StringComparison.Ordinal))
+                                    {
+                                        <span>این پوشهٔ شخصی خالی است — برای دسته‌بندی ذهنی خودتان ساخته شده است.</span>
+                                    }
+                                    else
+                                    {
+                                        <span>موردی برای نمایش نیست.</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
                         @foreach (var (row, index) in FilteredRows.Select((r, i) => (r, i)))
                         {
                             <tr class="@(_selectedRow == index ? "selected" : null)"
@@ -234,6 +246,29 @@
                       OnClose="CloseNewRequestDialog"
                       OnSaved="OnNewRequestSavedAsync" />
 
+    @if (_newFolderOpen)
+    {
+        <div class="dialog-overlay" @onclick="CloseNewFolderDialog">
+            <div class="dialog-panel" @onclick:stopPropagation="true">
+                <header class="dialog-header"><h2>پوشه جدید</h2></header>
+                <div class="dialog-body">
+                    <label class="dialog-field">
+                        <span>نام پوشه</span>
+                        <input type="text" @bind="_newFolderTitle" placeholder="مثلاً پیگیری‌های فروش" />
+                    </label>
+                    @if (!string.IsNullOrEmpty(_newFolderError))
+                    {
+                        <p class="dialog-error">@_newFolderError</p>
+                    }
+                </div>
+                <footer class="dialog-footer">
+                    <button type="button" class="dialog-btn" @onclick="CloseNewFolderDialog">انصراف</button>
+                    <button type="button" class="dialog-btn primary" @onclick="CreateFolderAsync">ایجاد</button>
+                </footer>
+            </div>
+        </div>
+    }
+
 </div>
 
 @code {
@@ -273,17 +308,9 @@
         ("file", "فایل"),
     ];
 
-    private readonly (string Label, Icon Icon)[] _toolbarActions =
-    [
-        ("حذف", new Icons.Regular.Size16.Delete()),
-        ("بایگانی", new Icons.Regular.Size16.Archive()),
-        ("انتقال به", new Icons.Regular.Size16.ArrowForward()),
-        ("گزارش", new Icons.Regular.Size16.Shield()),
-        ("رد درخواست", new Icons.Regular.Size16.Prohibited()),
-        ("پاسخ", new Icons.Regular.Size16.ArrowReply()),
-        ("علامت خوانده‌شده", new Icons.Regular.Size16.MailRead()),
-        ("پوشه جدید", new Icons.Regular.Size16.FolderAdd()),
-    ];
+    private bool _newFolderOpen;
+    private string _newFolderTitle = "";
+    private string? _newFolderError;
 
     private readonly (string Title, Icon Icon, string FolderKey)[] _appModules =
     [
@@ -452,11 +479,35 @@
         }
     }
 
+    private void OpenNewFolderDialog()
+    {
+        _newFolderTitle = "";
+        _newFolderError = null;
+        _newFolderOpen = true;
+    }
+
+    private void CloseNewFolderDialog() => _newFolderOpen = false;
+
+    private async Task CreateFolderAsync()
+    {
+        try
+        {
+            var key = await Workspace.CreateSidebarFolderAsync(_newFolderTitle);
+            _newFolderOpen = false;
+            _folderKey = key;
+            await ReloadAllAsync();
+        }
+        catch (Exception ex)
+        {
+            _newFolderError = ex.Message;
+        }
+    }
+
     private async Task ReloadAllAsync()
     {
         _folders = await Workspace.GetFoldersAsync();
         _rows = await Workspace.GetRowsAsync(_folderKey);
-        _folderTitle = Workspace.GetFolderTitle(_folderKey);
+        _folderTitle = await Workspace.GetFolderTitleAsync(_folderKey);
     }
 
     private void LogoutAsync() =>
@@ -479,6 +530,7 @@
         "archive" => new Icons.Regular.Size16.Archive(),
         "notes" => new Icons.Regular.Size16.Note(),
         "groups" => new Icons.Regular.Size16.PeopleTeam(),
+        _ when key.StartsWith("custom-", StringComparison.Ordinal) => new Icons.Regular.Size16.Folder(),
         _ => new Icons.Regular.Size16.Folder(),
     };
 }

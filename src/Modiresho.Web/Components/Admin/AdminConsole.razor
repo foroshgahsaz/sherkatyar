@@ -79,6 +79,29 @@
         </div>
     </section>
 
+    <section id="org-units" class="admin-panel">
+        <h2>واحدهای سازمانی</h2>
+        <p class="admin-hint">در فرم «پرسنل جدید» و ثبت اموال، لیست واحد از همین جا خوانده می‌شود. کد انگلیسی را در اکسل اموال در ستون <code>UnitCode</code> بگذارید.</p>
+        <table class="admin-table">
+            <thead><tr><th>کد</th><th>نام واحد</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var unit in _orgUnits)
+                {
+                    <tr>
+                        <td><input @bind="unit.Code" placeholder="SALES" /></td>
+                        <td><input @bind="unit.Name" /></td>
+                        <td><button type="button" @onclick="() => SaveOrgUnitAsync(unit)">ذخیره</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <div class="admin-row">
+            <input @bind="_newOrgUnitCode" placeholder="کد واحد" />
+            <input @bind="_newOrgUnitName" placeholder="نام واحد" />
+            <button type="button" @onclick="AddOrgUnitAsync">افزودن واحد</button>
+        </div>
+    </section>
+
     <section id="backups" class="admin-panel">
         <h2>بک‌آپ و بازیابی</h2>
         <p class="admin-hint">بک‌آپ خودکار هر @BackupIntervalHours ساعت (نگهداری @BackupRetentionCount فایل). شامل پایگاه داده و فایل‌های آپلودشده.</p>
@@ -253,6 +276,9 @@
     private string _newPassword = "modiresho123";
     private AppRole _newRole = AppRole.Employee;
     private int _newEmployeeId;
+    private List<OrganizationalUnit> _orgUnits = [];
+    private string _newOrgUnitCode = "";
+    private string _newOrgUnitName = "";
     private List<AssetCategory> _assetCategories = [];
     private string _newCategoryCode = "";
     private string _newCategoryName = "";
@@ -283,6 +309,7 @@
         _funds = await Db.PettyCashFunds.AsNoTracking().ToListAsync();
         _employees = await Db.Employees.AsNoTracking().ToListAsync();
         _users = (await Admin.ListUsersAsync()).ToList();
+        _orgUnits = (await Admin.ListOrganizationalUnitsAsync()).ToList();
         _assetCategories = (await Admin.ListAssetCategoriesAsync()).ToList();
         foreach (var user in _users.Where(u => !_passwordEdits.ContainsKey(u.Id)))
         {
@@ -355,6 +382,29 @@
         await Admin.UpsertUserAsync(user, string.IsNullOrWhiteSpace(password) ? null : password);
         _userMessage = $"کاربر «{user.Username}» ذخیره شد.";
         _passwordEdits[user.Id] = "";
+        await ReloadAsync();
+    }
+
+    private async Task SaveOrgUnitAsync(OrganizationalUnit unit)
+    {
+        await Admin.UpsertOrganizationalUnitAsync(unit);
+        await ReloadAsync();
+    }
+
+    private async Task AddOrgUnitAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newOrgUnitName))
+        {
+            return;
+        }
+
+        await Admin.UpsertOrganizationalUnitAsync(new OrganizationalUnit
+        {
+            Name = _newOrgUnitName.Trim(),
+            Code = string.IsNullOrWhiteSpace(_newOrgUnitCode) ? null : _newOrgUnitCode.Trim(),
+        });
+        _newOrgUnitCode = "";
+        _newOrgUnitName = "";
         await ReloadAsync();
     }
 

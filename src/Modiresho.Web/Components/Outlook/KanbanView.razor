@@ -104,7 +104,7 @@
                         </label>
                         <label class="task-sheet-inline">
                             <span>موعد</span>
-                            <ShamsiDateInput @bind-Value="_selected.DueDateShamsi" />
+                            <ShamsiDateInput Compact="true" @bind-Value="_selected.DueDateShamsi" />
                         </label>
                     </div>
 
@@ -120,7 +120,7 @@
                             @foreach (var item in _checklist)
                             {
                                 <li>
-                                    <input type="checkbox" @bind="item.Done" />
+                                    <input type="checkbox" @bind="item.Done" @bind:after="OnChecklistChanged" />
                                     <input type="text" @bind="item.Text" placeholder="عنوان آیتم" />
                                 </li>
                             }
@@ -318,6 +318,8 @@
     }
 
     private void AddChecklistItem() => _checklist.Add(new KanbanChecklistItem());
+
+    private void OnChecklistChanged() => StateHasChanged();
 
     private async Task OnTaskFileAsync(InputFileChangeEventArgs args)
     {

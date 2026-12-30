@@ -7,4 +7,6 @@ public sealed record WorkspaceFolder
     public required string Title { get; init; }
 
     public string? Count { get; init; }
+
+    public bool IsCustom { get; init; }
 }
