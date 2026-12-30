@@ -43,9 +43,9 @@
                     </span>
                 }
             </div>
-            <button type="button" class="btn-new-mail">
+            <button type="button" class="btn-new-mail" @onclick="OpenNewRequestDialog">
                 <FluentIcon Value="@(new Icons.Regular.Size20.Edit())" Color="Color.Custom" CustomColor="#ffffff" />
-                درخواست جدید
+                @NewRequestButtonLabel
             </button>
         </div>
     </div>
@@ -161,23 +161,53 @@
                             <FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" />
                             رد
                         </button>
-                        <button type="button" class="detail-pane-btn">
-                            <FluentIcon Value="@(new Icons.Regular.Size16.Comment())" />
-                            یادداشت
+                    </div>
+                </div>
+            }
+            else if (_selectedPetty is not null)
+            {
+                <div class="detail-pane">
+                    <strong>تنخواه @_selectedPetty.Fund?.Name — @_selectedPetty.Title</strong>
+                    <span class="detail-status">
+                        <FluentIcon Value="@(new Icons.Regular.Size16.Clock())" />
+                        @Modiresho.Web.Workspace.LeaveWorkflowService.DescribeStatus(_selectedPetty.Status)
+                    </span>
+                    <span>@_selectedPetty.TotalAmount:N0 ریال · @_selectedPetty.ExpenseDateShamsi</span>
+                    <div class="detail-pane-actions">
+                        <button type="button" class="detail-pane-btn primary" @onclick="ApprovePettyAsync">
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Checkmark())" Color="Color.Custom" CustomColor="#ffffff" />
+                            تأیید
                         </button>
-                        <button type="button" class="detail-pane-btn">
-                            <FluentIcon Value="@(new Icons.Regular.Size16.Attach())" />
-                            پیوست
-                        </button>
-                        <button type="button" class="detail-pane-btn">
-                            <FluentIcon Value="@(new Icons.Regular.Size16.History())" />
-                            سابقه گردش
+                        <button type="button" class="detail-pane-btn danger" @onclick="RejectPettyAsync">
+                            <FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" />
+                            رد
                         </button>
                     </div>
                 </div>
             }
+            else if (_selectedEmployee is not null)
+            {
+                <div class="detail-pane">
+                    <strong>@_selectedEmployee.FullName — @_selectedEmployee.PersonnelCode</strong>
+                    <span>@(_selectedEmployee.JobTitle ?? "—") · واحد @(_selectedEmployee.OrganizationalUnit?.Name ?? "—")</span>
+                    <span>استخدام: @_selectedEmployee.HireDateShamsi · وضعیت: @(_selectedEmployee.IsActive ? "فعال" : "غیرفعال")</span>
+                </div>
+            }
+            else if (_selectedAsset is not null)
+            {
+                <div class="detail-pane">
+                    <strong>@_selectedAsset.AssetCode — @_selectedAsset.Name</strong>
+                    <span>@(_selectedAsset.BrandModel ?? "—") · @(_selectedAsset.Location ?? "بدون محل")</span>
+                    <span>تحویل: @(_selectedAsset.AssignedEmployee?.FullName ?? "—") · @(_selectedAsset.PurchasePrice?.ToString("N0") ?? "—") ریال</span>
+                </div>
+            }
         </main>
     </div>
+
+    <NewRequestDialog Visible="_newRequestOpen"
+                      Kind="_newRequestKind"
+                      OnClose="CloseNewRequestDialog"
+                      OnSaved="OnNewRequestSavedAsync" />
 
     <div class="toast">
         <FluentIcon Value="@(new Icons.Regular.Size20.Phone())" />
@@ -191,6 +221,11 @@
     private IReadOnlyList<Modiresho.Web.Workspace.WorkspaceFolder> _folders = [];
     private IReadOnlyList<Modiresho.Web.Workspace.WorkspaceListRow> _rows = [];
     private LeaveRequest? _selectedLeave;
+    private PettyCashExpense? _selectedPetty;
+    private Employee? _selectedEmployee;
+    private AssetItem? _selectedAsset;
+    private bool _newRequestOpen;
+    private Modiresho.Web.Workspace.NewRequestKind _newRequestKind = Modiresho.Web.Workspace.NewRequestKind.Leave;
     private string _search = "";
     private string _activeTab = "home";
     private int _activeModule = 1;
@@ -227,10 +262,41 @@
         ("بیشتر", new Icons.Regular.Size20.Apps(), "groups"),
     ];
 
+    private string NewRequestButtonLabel => _newRequestKind switch
+    {
+        Modiresho.Web.Workspace.NewRequestKind.PettyCash => "هزینه تنخواه جدید",
+        Modiresho.Web.Workspace.NewRequestKind.Asset => "ثبت اموال",
+        Modiresho.Web.Workspace.NewRequestKind.Personnel => "پرسنل جدید",
+        _ => "درخواست مرخصی",
+    };
+
     protected override async Task OnInitializedAsync()
+    {
+        _newRequestKind = ResolveNewRequestKind(_folderKey);
+        await ReloadAllAsync();
+    }
+
+    private void OpenNewRequestDialog()
+    {
+        _newRequestKind = ResolveNewRequestKind(_folderKey);
+        _newRequestOpen = true;
+    }
+
+    private void CloseNewRequestDialog() => _newRequestOpen = false;
+
+    private async Task OnNewRequestSavedAsync()
     {
         await ReloadAllAsync();
     }
+
+    private static Modiresho.Web.Workspace.NewRequestKind ResolveNewRequestKind(string folderKey) =>
+        folderKey switch
+        {
+            "petty" => Modiresho.Web.Workspace.NewRequestKind.PettyCash,
+            "assets" => Modiresho.Web.Workspace.NewRequestKind.Asset,
+            "personnel" => Modiresho.Web.Workspace.NewRequestKind.Personnel,
+            _ => Modiresho.Web.Workspace.NewRequestKind.Leave,
+        };
 
     private async Task OnAppModuleClick(int index, string folderKey)
     {
@@ -241,15 +307,24 @@
     private async Task SelectFolderAsync(string key)
     {
         _folderKey = key;
+        _newRequestKind = ResolveNewRequestKind(key);
         _selectedRow = null;
-        _selectedLeave = null;
+        ClearSelection();
         await ReloadAllAsync();
+    }
+
+    private void ClearSelection()
+    {
+        _selectedLeave = null;
+        _selectedPetty = null;
+        _selectedEmployee = null;
+        _selectedAsset = null;
     }
 
     private async Task SelectRowAsync(int index)
     {
         _selectedRow = index;
-        _selectedLeave = null;
+        ClearSelection();
 
         if (index < 0 || index >= _rows.Count)
         {
@@ -257,9 +332,25 @@
         }
 
         var row = _rows[index];
-        if (row.EntityKind == "leave" && row.EntityId is int leaveId)
+        if (row.EntityId is not int entityId)
         {
-            _selectedLeave = await Workspace.GetLeaveAsync(leaveId);
+            return;
+        }
+
+        switch (row.EntityKind)
+        {
+            case "leave":
+                _selectedLeave = await Workspace.GetLeaveAsync(entityId);
+                break;
+            case "petty":
+                _selectedPetty = await Workspace.GetPettyExpenseAsync(entityId);
+                break;
+            case "personnel":
+                _selectedEmployee = await Workspace.GetEmployeeAsync(entityId);
+                break;
+            case "asset":
+                _selectedAsset = await Workspace.GetAssetAsync(entityId);
+                break;
         }
     }
 
@@ -285,6 +376,32 @@
         await LeaveWorkflow.RejectAsync(_selectedLeave.Id);
         await ReloadAllAsync();
         await ReselectLeaveAsync(_selectedLeave.Id);
+    }
+
+    private async Task ApprovePettyAsync()
+    {
+        if (_selectedPetty is null)
+        {
+            return;
+        }
+
+        var id = _selectedPetty.Id;
+        await LeaveWorkflow.AdvancePettyApprovalAsync(id);
+        await ReloadAllAsync();
+        _selectedPetty = await Workspace.GetPettyExpenseAsync(id);
+    }
+
+    private async Task RejectPettyAsync()
+    {
+        if (_selectedPetty is null)
+        {
+            return;
+        }
+
+        var id = _selectedPetty.Id;
+        await LeaveWorkflow.RejectPettyAsync(id);
+        await ReloadAllAsync();
+        _selectedPetty = await Workspace.GetPettyExpenseAsync(id);
     }
 
     private async Task ReselectLeaveAsync(int leaveId)

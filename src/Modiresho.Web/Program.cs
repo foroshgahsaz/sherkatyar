@@ -15,6 +15,7 @@ var connectionString = builder.Configuration.GetConnectionString("Modiresho") ??
 builder.Services.AddDbContext<ModireshoDbContext>(options => options.UseSqlite(connectionString));
 builder.Services.AddScoped<WorkspaceService>();
 builder.Services.AddScoped<LeaveWorkflowService>();
+builder.Services.AddScoped<NewRequestService>();
 
 var app = builder.Build();
 

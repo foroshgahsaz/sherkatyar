@@ -1,0 +1,339 @@
+@rendermode InteractiveServer
+@inject Modiresho.Web.Workspace.NewRequestService NewRequest
+
+@if (Visible)
+{
+    <div class="dialog-overlay" @onclick="Cancel">
+        <div class="dialog-panel" @onclick:stopPropagation="true">
+            <header class="dialog-header">
+                <h2>@Title</h2>
+                <button type="button" class="dialog-close" @onclick="Cancel" aria-label="بستن">
+                    <FluentIcon Value="@(new Icons.Regular.Size20.Dismiss())" />
+                </button>
+            </header>
+
+            <div class="dialog-body">
+                @switch (Kind)
+                {
+                    case Modiresho.Web.Workspace.NewRequestKind.Leave:
+                        <label class="dialog-field">
+                            <span>نام درخواست‌دهنده</span>
+                            <input type="text" @bind="_leaveEmployeeName" />
+                        </label>
+                        <label class="dialog-field">
+                            <span>نوع مرخصی</span>
+                            <select @bind="_leaveTypeId">
+                                @foreach (var type in _leaveTypes)
+                                {
+                                    <option value="@type.Id">@type.Name</option>
+                                }
+                            </select>
+                        </label>
+                        <div class="dialog-row">
+                            <label class="dialog-field">
+                                <span>از تاریخ (شمسی)</span>
+                                <input type="text" @bind="_leaveFrom" placeholder="۱۴۰۴/۱۰/۱۵" />
+                            </label>
+                            <label class="dialog-field">
+                                <span>تا تاریخ (شمسی)</span>
+                                <input type="text" @bind="_leaveTo" placeholder="۱۴۰۴/۱۰/۱۷" />
+                            </label>
+                        </div>
+                        <label class="dialog-field">
+                            <span>توضیحات</span>
+                            <textarea rows="3" @bind="_leaveDescription"></textarea>
+                        </label>
+                        break;
+
+                    case Modiresho.Web.Workspace.NewRequestKind.PettyCash:
+                        <label class="dialog-field">
+                            <span>صندوق تنخواه</span>
+                            <select @bind="_pettyFundId">
+                                @foreach (var fund in _pettyFunds)
+                                {
+                                    <option value="@fund.Id">@fund.Name (مانده @fund.BalanceAmount:N0)</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="dialog-field">
+                            <span>عنوان هزینه</span>
+                            <input type="text" @bind="_pettyTitle" />
+                        </label>
+                        <div class="dialog-row">
+                            <label class="dialog-field">
+                                <span>تاریخ (شمسی)</span>
+                                <input type="text" @bind="_pettyDate" placeholder="۱۴۰۴/۱۰/۱۰" />
+                            </label>
+                            <label class="dialog-field">
+                                <span>مبلغ (ریال)</span>
+                                <input type="number" @bind="_pettyAmount" />
+                            </label>
+                        </div>
+                        <label class="dialog-field">
+                            <span>شرح ردیف</span>
+                            <input type="text" @bind="_pettyLineDescription" />
+                        </label>
+                        break;
+
+                    case Modiresho.Web.Workspace.NewRequestKind.Asset:
+                        <label class="dialog-field">
+                            <span>کد اموال</span>
+                            <input type="text" @bind="_assetCode" placeholder="A-2001" />
+                        </label>
+                        <label class="dialog-field">
+                            <span>نام / عنوان</span>
+                            <input type="text" @bind="_assetName" />
+                        </label>
+                        <label class="dialog-field">
+                            <span>گروه اموال</span>
+                            <select @bind="_assetCategoryId">
+                                <option value="0">— انتخاب —</option>
+                                @foreach (var category in _assetCategories)
+                                {
+                                    <option value="@category.Id">@category.Name</option>
+                                }
+                            </select>
+                        </label>
+                        <div class="dialog-row">
+                            <label class="dialog-field">
+                                <span>مارک / مدل</span>
+                                <input type="text" @bind="_assetBrand" />
+                            </label>
+                            <label class="dialog-field">
+                                <span>سریال</span>
+                                <input type="text" @bind="_assetSerial" />
+                            </label>
+                        </div>
+                        <label class="dialog-field">
+                            <span>محل استقرار</span>
+                            <input type="text" @bind="_assetLocation" />
+                        </label>
+                        <div class="dialog-row">
+                            <label class="dialog-field">
+                                <span>تاریخ خرید (شمسی)</span>
+                                <input type="text" @bind="_assetPurchaseDate" />
+                            </label>
+                            <label class="dialog-field">
+                                <span>قیمت خرید (ریال)</span>
+                                <input type="number" @bind="_assetPrice" />
+                            </label>
+                        </div>
+                        break;
+
+                    case Modiresho.Web.Workspace.NewRequestKind.Personnel:
+                        <label class="dialog-field">
+                            <span>کد پرسنلی</span>
+                            <input type="text" @bind="_employeeCode" />
+                        </label>
+                        <label class="dialog-field">
+                            <span>نام و نام خانوادگی</span>
+                            <input type="text" @bind="_employeeName" />
+                        </label>
+                        <label class="dialog-field">
+                            <span>واحد سازمانی</span>
+                            <select @bind="_employeeUnitId">
+                                <option value="0">— انتخاب —</option>
+                                @foreach (var unit in _units)
+                                {
+                                    <option value="@unit.Id">@unit.Name</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="dialog-field">
+                            <span>سمت</span>
+                            <input type="text" @bind="_employeeJobTitle" />
+                        </label>
+                        <label class="dialog-field">
+                            <span>تاریخ استخدام (شمسی)</span>
+                            <input type="text" @bind="_employeeHireDate" placeholder="۱۴۰۴/۰۱/۰۱" />
+                        </label>
+                        break;
+                }
+
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <p class="dialog-error">@_error</p>
+                }
+            </div>
+
+            <footer class="dialog-footer">
+                <button type="button" class="dialog-btn" @onclick="Cancel">انصراف</button>
+                <button type="button" class="dialog-btn primary" disabled="@_saving" @onclick="SubmitAsync">
+                    ثبت درخواست
+                </button>
+            </footer>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+
+    [Parameter] public Modiresho.Web.Workspace.NewRequestKind Kind { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private string Title => Kind switch
+    {
+        Modiresho.Web.Workspace.NewRequestKind.Leave => "درخواست مرخصی جدید",
+        Modiresho.Web.Workspace.NewRequestKind.PettyCash => "درخواست هزینه تنخواه",
+        Modiresho.Web.Workspace.NewRequestKind.Asset => "ثبت اموال جدید",
+        Modiresho.Web.Workspace.NewRequestKind.Personnel => "پرونده پرسنلی جدید",
+        _ => "درخواست جدید",
+    };
+
+    private IReadOnlyList<Modiresho.Web.Data.Entities.LeaveTypeDefinition> _leaveTypes = [];
+    private IReadOnlyList<Modiresho.Web.Data.Entities.PettyCashFund> _pettyFunds = [];
+    private IReadOnlyList<Modiresho.Web.Data.Entities.AssetCategory> _assetCategories = [];
+    private IReadOnlyList<Modiresho.Web.Data.Entities.OrganizationalUnit> _units = [];
+
+    private string _leaveEmployeeName = "";
+    private int _leaveTypeId;
+    private string _leaveFrom = "";
+    private string _leaveTo = "";
+    private string _leaveDescription = "";
+
+    private int _pettyFundId;
+    private string _pettyTitle = "";
+    private string _pettyDate = "";
+    private decimal _pettyAmount;
+    private string _pettyLineDescription = "";
+
+    private string _assetCode = "";
+    private string _assetName = "";
+    private int _assetCategoryId;
+    private string _assetBrand = "";
+    private string _assetSerial = "";
+    private string _assetLocation = "";
+    private string _assetPurchaseDate = "";
+    private decimal? _assetPrice;
+
+    private string _employeeCode = "";
+    private string _employeeName = "";
+    private int _employeeUnitId;
+    private string _employeeJobTitle = "";
+    private string _employeeHireDate = "";
+
+    private string? _error;
+    private bool _saving;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Visible)
+        {
+            return;
+        }
+
+        _error = null;
+        await LoadLookupsAsync();
+    }
+
+    private async Task LoadLookupsAsync()
+    {
+        _leaveTypes = await NewRequest.GetLeaveTypesAsync();
+        if (_leaveTypes.Count > 0 && _leaveTypeId == 0)
+        {
+            _leaveTypeId = _leaveTypes[0].Id;
+        }
+
+        _pettyFunds = await NewRequest.GetPettyFundsAsync();
+        if (_pettyFunds.Count > 0 && _pettyFundId == 0)
+        {
+            _pettyFundId = _pettyFunds[0].Id;
+        }
+
+        _assetCategories = await NewRequest.GetAssetCategoriesAsync();
+        _units = await NewRequest.GetUnitsAsync();
+    }
+
+    private async Task SubmitAsync()
+    {
+        _error = null;
+        _saving = true;
+
+        try
+        {
+            switch (Kind)
+            {
+                case Modiresho.Web.Workspace.NewRequestKind.Leave:
+                    if (string.IsNullOrWhiteSpace(_leaveEmployeeName) || string.IsNullOrWhiteSpace(_leaveFrom))
+                    {
+                        _error = "نام و تاریخ شروع الزامی است.";
+                        return;
+                    }
+
+                    var typeName = _leaveTypes.FirstOrDefault(t => t.Id == _leaveTypeId)?.Name ?? "استحقاقی";
+                    await NewRequest.CreateLeaveRequestAsync(
+                        _leaveEmployeeName.Trim(),
+                        typeName,
+                        _leaveFrom.Trim(),
+                        string.IsNullOrWhiteSpace(_leaveTo) ? _leaveFrom.Trim() : _leaveTo.Trim(),
+                        _leaveDescription);
+                    break;
+
+                case Modiresho.Web.Workspace.NewRequestKind.PettyCash:
+                    if (_pettyFundId <= 0 || string.IsNullOrWhiteSpace(_pettyTitle) || _pettyAmount <= 0)
+                    {
+                        _error = "صندوق، عنوان و مبلغ معتبر وارد کنید.";
+                        return;
+                    }
+
+                    await NewRequest.CreatePettyCashExpenseAsync(
+                        _pettyFundId,
+                        _pettyTitle.Trim(),
+                        string.IsNullOrWhiteSpace(_pettyDate) ? "۱۴۰۴/۱۰/۱۰" : _pettyDate.Trim(),
+                        _pettyAmount,
+                        string.IsNullOrWhiteSpace(_pettyLineDescription) ? _pettyTitle : _pettyLineDescription.Trim());
+                    break;
+
+                case Modiresho.Web.Workspace.NewRequestKind.Asset:
+                    if (string.IsNullOrWhiteSpace(_assetCode) || string.IsNullOrWhiteSpace(_assetName))
+                    {
+                        _error = "کد و نام اموال الزامی است.";
+                        return;
+                    }
+
+                    await NewRequest.CreateAssetAsync(
+                        _assetCode.Trim(),
+                        _assetName.Trim(),
+                        _assetCategoryId > 0 ? _assetCategoryId : null,
+                        _assetLocation,
+                        _assetBrand,
+                        _assetSerial,
+                        _assetPurchaseDate,
+                        _assetPrice);
+                    break;
+
+                case Modiresho.Web.Workspace.NewRequestKind.Personnel:
+                    if (string.IsNullOrWhiteSpace(_employeeCode) || string.IsNullOrWhiteSpace(_employeeName))
+                    {
+                        _error = "کد پرسنلی و نام الزامی است.";
+                        return;
+                    }
+
+                    await NewRequest.CreateEmployeeAsync(
+                        _employeeCode.Trim(),
+                        _employeeName.Trim(),
+                        _employeeUnitId > 0 ? _employeeUnitId : null,
+                        _employeeJobTitle,
+                        string.IsNullOrWhiteSpace(_employeeHireDate) ? "۱۴۰۴/۰۱/۰۱" : _employeeHireDate.Trim());
+                    break;
+            }
+
+            await OnSaved.InvokeAsync();
+            await OnClose.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task Cancel() => await OnClose.InvokeAsync();
+}
