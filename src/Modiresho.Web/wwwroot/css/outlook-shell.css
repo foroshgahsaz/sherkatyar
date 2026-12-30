@@ -1063,6 +1063,47 @@
     font-size: 12px;
 }
 
+.modiresho-outlook.admin-outlook .admin-row-import {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.modiresho-outlook.admin-outlook .admin-file-picker {
+    position: relative;
+    display: inline-flex;
+    cursor: pointer;
+    margin: 0;
+}
+
+.modiresho-outlook.admin-outlook .admin-file-picker .detail-pane-btn {
+    pointer-events: none;
+}
+
+.modiresho-outlook.admin-outlook .admin-file-input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+}
+
+.modiresho-outlook.admin-outlook .admin-import-filename {
+    flex: 1 1 180px;
+    font-size: 13px;
+    color: #323130;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.modiresho-outlook.admin-outlook .admin-row-import button.primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
 .modiresho-outlook.admin-outlook .admin-grid-form {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
