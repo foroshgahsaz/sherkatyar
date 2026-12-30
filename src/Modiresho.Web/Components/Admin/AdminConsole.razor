@@ -164,7 +164,7 @@
         <h2>ثبت اموال (دستی + اکسل)</h2>
         <p class="admin-hint">
             ستون‌های اکسل (مثل فایل شما): <strong>ردیف، نام اموال، برند / مدل، تعداد، محل استقرار / واحد، مسئول تحویل‌گیرنده</strong>.
-            کد اموال اختیاری است (از ردیف ساخته می‌شود). اگر تعداد ۳ باشد، سه قلم با کد AM-ردیف-01 و … ثبت می‌شود.
+            کد اموال اختیاری است؛ در غیر این صورت از شماره خط فایل ساخته می‌شود (<code>AM-0001</code>، برای تعداد ۳: <code>AM-0001-01</code> …). ستون «ردیف» در یادداشت هر قلم ذخیره می‌شود.
             <a href="/templates/asset-import-template.csv" target="_blank">دانلود قالب CSV</a> — xlsx همان عنوان‌ها را بپذیرد.
         </p>
         @if (!string.IsNullOrEmpty(_assetMessage))
@@ -489,7 +489,10 @@
         }
         catch (Exception ex)
         {
-            _assetMessage = $"خطا در ورود فایل: {ex.Message}";
+            var detail = ex.InnerException?.Message;
+            _assetMessage = detail is null || detail == ex.Message
+                ? $"خطا در ورود فایل: {ex.Message}"
+                : $"خطا در ورود فایل: {ex.Message} ({detail})";
         }
         finally
         {
