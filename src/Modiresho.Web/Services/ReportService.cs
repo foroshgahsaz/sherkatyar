@@ -35,10 +35,15 @@ public sealed class ReportService(ModireshoDbContext db)
             .ToListAsync(cancellationToken);
 
         var sb = new StringBuilder();
-        sb.AppendLine("کد,نام,گروه,واحد,تحویل,قیمت,ارزش دفتری,محل");
+        sb.AppendLine("ردیف,نام اموال,برند / مدل,محل استقرار / واحد,مسئول تحویل‌گیرنده,گروه,قیمت,ارزش دفتری,کد سیستم");
+        var index = 1;
         foreach (var row in rows)
         {
-            sb.AppendLine($"{row.AssetCode},{row.Name},{row.Category?.Name},{row.OrganizationalUnit?.Name},{row.AssignedEmployee?.FullName},{row.PurchasePrice},{row.BookValue},{row.Location}");
+            var location = string.IsNullOrWhiteSpace(row.Location)
+                ? row.OrganizationalUnit?.Name
+                : row.Location;
+            sb.AppendLine($"{index},{row.Name},{row.BrandModel},{location},{row.AssignedEmployee?.FullName},{row.Category?.Name},{row.PurchasePrice},{row.BookValue},{row.AssetCode}");
+            index++;
         }
 
         return Encoding.UTF8.GetBytes(sb.ToString());

@@ -2,6 +2,7 @@
 @inject Modiresho.Web.Auth.CurrentUserService CurrentUser
 @inject Modiresho.Web.Services.FileStorageService FileStorage
 @inject Modiresho.Web.Services.LeaveQuotaService LeaveQuota
+@inject Modiresho.Web.Services.AssetImportService AssetImport
 
 @if (Visible)
 {
@@ -108,12 +109,36 @@
 
                     case Modiresho.Web.Workspace.NewRequestKind.Asset:
                         <label class="dialog-field">
-                            <span>کد اموال</span>
-                            <input type="text" @bind="_assetCode" placeholder="A-2001" />
+                            <span>نام اموال</span>
+                            <input type="text" @bind="_assetName" />
+                        </label>
+                        <div class="dialog-row">
+                            <label class="dialog-field">
+                                <span>برند / مدل</span>
+                                <input type="text" @bind="_assetBrand" />
+                            </label>
+                            <label class="dialog-field">
+                                <span>تعداد</span>
+                                <input type="number" min="1" @bind="_assetQuantity" />
+                            </label>
+                        </div>
+                        <label class="dialog-field">
+                            <span>محل استقرار / واحد</span>
+                            <input type="text" @bind="_assetLocation" placeholder="مثلاً خدمات پس از فروش" />
                         </label>
                         <label class="dialog-field">
-                            <span>نام / عنوان</span>
-                            <input type="text" @bind="_assetName" />
+                            <span>مسئول تحویل‌گیرنده</span>
+                            <select @bind="_assetAssigneeId">
+                                <option value="0">— انتخاب —</option>
+                                @foreach (var employee in _employees)
+                                {
+                                    <option value="@employee.Id">@employee.FullName</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="dialog-field">
+                            <span>کد اموال (اختیاری)</span>
+                            <input type="text" @bind="_assetCode" placeholder="خالی = از سیستم" />
                         </label>
                         <label class="dialog-field">
                             <span>گروه اموال</span>
@@ -125,19 +150,9 @@
                                 }
                             </select>
                         </label>
-                        <div class="dialog-row">
-                            <label class="dialog-field">
-                                <span>مارک / مدل</span>
-                                <input type="text" @bind="_assetBrand" />
-                            </label>
-                            <label class="dialog-field">
-                                <span>سریال</span>
-                                <input type="text" @bind="_assetSerial" />
-                            </label>
-                        </div>
                         <label class="dialog-field">
-                            <span>محل استقرار</span>
-                            <input type="text" @bind="_assetLocation" />
+                            <span>سریال</span>
+                            <input type="text" @bind="_assetSerial" />
                         </label>
                         <div class="dialog-row">
                             <label class="dialog-field">
@@ -243,6 +258,8 @@
     private string _assetName = "";
     private int _assetCategoryId;
     private string _assetBrand = "";
+    private int _assetQuantity = 1;
+    private int _assetAssigneeId;
     private string _assetSerial = "";
     private string _assetLocation = "";
     private string _assetPurchaseDate = "";
@@ -348,24 +365,28 @@
                     break;
 
                 case Modiresho.Web.Workspace.NewRequestKind.Asset:
-                    if (string.IsNullOrWhiteSpace(_assetCode) || string.IsNullOrWhiteSpace(_assetName))
+                    if (string.IsNullOrWhiteSpace(_assetName))
                     {
-                        _error = "کد و نام اموال الزامی است.";
+                        _error = "نام اموال الزامی است.";
                         return;
                     }
 
-                    await NewRequest.CreateAssetAsync(
-                        _assetCode.Trim(),
-                        _assetName.Trim(),
-                        _assetCategoryId > 0 ? _assetCategoryId : null,
-                        null,
-                        _assetLocation,
-                        _assetBrand,
-                        _assetSerial,
-                        _assetPurchaseDate,
-                        _assetPrice,
-                        null,
-                        null);
+                    await AssetImport.ImportLinesAsync(
+                    [
+                        new Modiresho.Web.Services.AssetImportLine
+                        {
+                            AssetCode = string.IsNullOrWhiteSpace(_assetCode) ? null : _assetCode.Trim(),
+                            Name = _assetName.Trim(),
+                            BrandModel = _assetBrand,
+                            Quantity = _assetQuantity < 1 ? 1 : _assetQuantity,
+                            LocationOrUnit = _assetLocation,
+                            AssigneeEmployeeId = _assetAssigneeId > 0 ? _assetAssigneeId : null,
+                            CategoryId = _assetCategoryId > 0 ? _assetCategoryId : null,
+                            SerialNumber = _assetSerial,
+                            PurchaseDateShamsi = _assetPurchaseDate,
+                            PurchasePrice = _assetPrice is > 0 ? _assetPrice.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
+                        },
+                    ]);
                     break;
 
                 case Modiresho.Web.Workspace.NewRequestKind.Personnel:
