@@ -64,9 +64,20 @@ dotnet run --project src/Modiresho.Web --launch-profile http
 
 Abar Mid FaNum از [pluto/public/fonts](https://github.com/foroshgahsaz/pluto/tree/main/public/fonts).
 
-## هنوز برای نسخه نصب‌شده ویندوز
+## نصب Windows Service (شبکه داخلی)
 
-WinUI Shell، Windows Service، نصب‌کننده MSI/EXE، AD/LDAP — فاز بعد.
+از پوشه `deploy/windows` با دسترسی Administrator:
+
+- **`install.cmd`** — publish + ثبت سرویس **Sherkatyar** + فایروال پورت 5291
+- جزئیات: [deploy/windows/README.md](deploy/windows/README.md)
+
+پس از نصب: `http://<IP-سرور>:5291` — با `appsettings.Production.json` و SQL Server (یا `-UseSqlite`).
+
+بک‌آپ SQL از `/admin#backups` در zip شامل `modiresho.bak` است.
+
+## فاز بعد
+
+WinUI Shell، MSI، AD/LDAP.
 
 ## ساختار
 

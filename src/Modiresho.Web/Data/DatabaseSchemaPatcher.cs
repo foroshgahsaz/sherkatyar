@@ -6,6 +6,14 @@ public static class DatabaseSchemaPatcher
 {
     public static async Task ApplyAsync(ModireshoDbContext db, CancellationToken cancellationToken = default)
     {
+        if (db.Database.IsSqlServer())
+        {
+            await EnsureColumnAsync(db, "kanban_tasks", "WorkReport", "NVARCHAR(MAX)", cancellationToken);
+            await EnsureColumnAsync(db, "kanban_tasks", "ChecklistJson", "NVARCHAR(MAX)", cancellationToken);
+            await EnsureColumnAsync(db, "kanban_tasks", "WorkReportLogJson", "NVARCHAR(MAX)", cancellationToken);
+            return;
+        }
+
         await db.Database.ExecuteSqlRawAsync(
             """
             CREATE TABLE IF NOT EXISTS kanban_task_attachments (
@@ -53,9 +61,10 @@ public static class DatabaseSchemaPatcher
             return;
         }
 
-        await db.Database.ExecuteSqlRawAsync(
-            $"ALTER TABLE {table} ADD COLUMN {column} {sqlType};",
-            cancellationToken);
+        var alterSql = db.Database.IsSqlServer()
+            ? $"ALTER TABLE {table} ADD {column} {sqlType};"
+            : $"ALTER TABLE {table} ADD COLUMN {column} {sqlType};";
+        await db.Database.ExecuteSqlRawAsync(alterSql, cancellationToken);
     }
 
     private static async Task<bool> ColumnExistsAsync(
@@ -64,6 +73,43 @@ public static class DatabaseSchemaPatcher
         string column,
         CancellationToken cancellationToken)
     {
+        if (db.Database.IsSqlServer())
+        {
+            var connection = db.Database.GetDbConnection();
+            var shouldClose = connection.State != System.Data.ConnectionState.Open;
+            if (shouldClose)
+            {
+                await connection.OpenAsync(cancellationToken);
+            }
+
+            try
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    SELECT COUNT(*)
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_NAME = @table AND COLUMN_NAME = @column
+                    """;
+                var tableParam = command.CreateParameter();
+                tableParam.ParameterName = "@table";
+                tableParam.Value = table;
+                command.Parameters.Add(tableParam);
+                var columnParam = command.CreateParameter();
+                columnParam.ParameterName = "@column";
+                columnParam.Value = column;
+                command.Parameters.Add(columnParam);
+                var result = await command.ExecuteScalarAsync(cancellationToken);
+                return Convert.ToInt32(result) > 0;
+            }
+            finally
+            {
+                if (shouldClose)
+                {
+                    await connection.CloseAsync();
+                }
+            }
+        }
+
         var connection = db.Database.GetDbConnection();
         await connection.OpenAsync(cancellationToken);
         try

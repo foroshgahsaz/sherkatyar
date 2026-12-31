@@ -1,5 +1,8 @@
+using System.Data;
 using System.IO.Compression;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -15,18 +18,27 @@ public sealed partial class BackupService(
     IServiceScopeFactory scopeFactory,
     ILogger<BackupService> logger)
 {
+    private const string ManifestFileName = "backup-manifest.json";
+    private const string SqliteDatabaseFileName = "modiresho.db";
+    private const string SqlServerBackupFileName = "modiresho.bak";
+
     private static readonly SemaphoreSlim BackupLock = new(1, 1);
     private static readonly Regex SafeBackupName = SafeBackupFileNameRegex();
 
+    private static readonly JsonSerializerOptions ManifestJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
     private BackupOptions Settings => options.Value;
+
+    private bool UseSqlServer =>
+        string.Equals(configuration["Database:Provider"], "SqlServer", StringComparison.OrdinalIgnoreCase);
 
     public string BackupRoot => Path.Combine(
         environment.ContentRootPath,
         Settings.Directory.Replace('/', Path.DirectorySeparatorChar));
 
-    private string DatabasePath => ResolveDatabasePath();
-
     private string UploadsRoot => Path.Combine(environment.ContentRootPath, "App_Data", "uploads");
+
+    public string DatabaseProviderLabel => UseSqlServer ? "SQL Server" : "SQLite";
 
     public IReadOnlyList<BackupInfo> ListBackups()
     {
@@ -66,8 +78,19 @@ public sealed partial class BackupService(
 
         try
         {
-            var dbTarget = Path.Combine(workDir, "modiresho.db");
+            var databaseFileName = UseSqlServer ? SqlServerBackupFileName : SqliteDatabaseFileName;
+            var dbTarget = Path.Combine(workDir, databaseFileName);
             await SnapshotDatabaseAsync(dbTarget, cancellationToken);
+
+            var manifest = new BackupArchiveManifest
+            {
+                DatabaseProvider = UseSqlServer ? "SqlServer" : "Sqlite",
+                DatabaseFileName = databaseFileName,
+            };
+            await File.WriteAllTextAsync(
+                Path.Combine(workDir, ManifestFileName),
+                JsonSerializer.Serialize(manifest, ManifestJson),
+                cancellationToken);
 
             var uploadsTarget = Path.Combine(workDir, "uploads");
             if (Directory.Exists(UploadsRoot))
@@ -88,7 +111,11 @@ public sealed partial class BackupService(
             await PruneOldBackupsAsync(cancellationToken);
 
             var info = new FileInfo(zipPath);
-            logger.LogInformation("Backup created: {FileName} ({Bytes} bytes)", fileName, info.Length);
+            logger.LogInformation(
+                "Backup created ({Provider}): {FileName} ({Bytes} bytes)",
+                manifest.DatabaseProvider,
+                fileName,
+                info.Length);
             return new BackupInfo(fileName, info.Length, info.LastWriteTimeUtc);
         }
         finally
@@ -130,23 +157,44 @@ public sealed partial class BackupService(
                 }
             }
 
-            var dbSource = Path.Combine(workDir, "modiresho.db");
-            if (!File.Exists(dbSource))
+            var manifestPath = Path.Combine(workDir, ManifestFileName);
+            var manifest = File.Exists(manifestPath)
+                ? JsonSerializer.Deserialize<BackupArchiveManifest>(await File.ReadAllTextAsync(manifestPath, cancellationToken), ManifestJson)
+                : null;
+
+            var isSqlBackup = manifest?.DatabaseProvider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase) == true
+                || File.Exists(Path.Combine(workDir, SqlServerBackupFileName));
+
+            if (isSqlBackup)
             {
-                return (false, "در بک‌آپ پایگاه داده (modiresho.db) یافت نشد.");
-            }
+                if (!UseSqlServer)
+                {
+                    return (false, "این بک‌آپ برای SQL Server است؛ در appsettings، Provider را SqlServer تنظیم کنید.");
+                }
 
-            await using (var scope = scopeFactory.CreateAsyncScope())
+                var bakSource = Path.Combine(workDir, manifest?.DatabaseFileName ?? SqlServerBackupFileName);
+                if (!File.Exists(bakSource))
+                {
+                    return (false, "فایل .bak در بک‌آپ یافت نشد.");
+                }
+
+                await RestoreSqlServerAsync(bakSource, cancellationToken);
+            }
+            else
             {
-                var db = scope.ServiceProvider.GetRequiredService<ModireshoDbContext>();
-                await db.Database.CloseConnectionAsync();
+                if (UseSqlServer)
+                {
+                    return (false, "بک‌آپ SQLite روی سرور SQL Server قابل بازیابی نیست.");
+                }
+
+                var dbSource = Path.Combine(workDir, manifest?.DatabaseFileName ?? SqliteDatabaseFileName);
+                if (!File.Exists(dbSource))
+                {
+                    return (false, "در بک‌آپ پایگاه داده (modiresho.db) یافت نشد.");
+                }
+
+                await RestoreSqliteAsync(dbSource, cancellationToken);
             }
-
-            SqliteConnection.ClearAllPools();
-
-            var dbDir = Path.GetDirectoryName(DatabasePath)!;
-            Directory.CreateDirectory(dbDir);
-            File.Copy(dbSource, DatabasePath, overwrite: true);
 
             var uploadsSource = Path.Combine(workDir, "uploads");
             if (Directory.Exists(uploadsSource))
@@ -159,7 +207,7 @@ public sealed partial class BackupService(
                 CopyDirectory(uploadsSource, UploadsRoot);
             }
 
-            return (true, "بازیابی انجام شد. در صورت ناهماهنگی داده، یک بار سرویس را ری‌استارت کنید.");
+            return (true, "بازیابی انجام شد. سرویس شرکت‌یار را یک بار ری‌استارت کنید.");
         }
         catch (Exception ex)
         {
@@ -193,15 +241,27 @@ public sealed partial class BackupService(
 
     private async Task SnapshotDatabaseAsync(string targetPath, CancellationToken cancellationToken)
     {
+        if (UseSqlServer)
+        {
+            await SnapshotSqlServerAsync(targetPath, cancellationToken);
+            return;
+        }
+
+        await SnapshotSqliteAsync(targetPath, cancellationToken);
+    }
+
+    private async Task SnapshotSqliteAsync(string targetPath, CancellationToken cancellationToken)
+    {
+        var databasePath = ResolveSqliteDatabasePath();
         var dir = Path.GetDirectoryName(targetPath);
         if (!string.IsNullOrEmpty(dir))
         {
             Directory.CreateDirectory(dir);
         }
 
-        if (!File.Exists(DatabasePath))
+        if (!File.Exists(databasePath))
         {
-            throw new FileNotFoundException("Database file not found.", DatabasePath);
+            throw new FileNotFoundException("Database file not found.", databasePath);
         }
 
         if (File.Exists(targetPath))
@@ -217,7 +277,7 @@ public sealed partial class BackupService(
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<ModireshoDbContext>();
                 var connection = db.Database.GetDbConnection();
-                if (connection.State != System.Data.ConnectionState.Open)
+                if (connection.State != ConnectionState.Open)
                 {
                     await connection.OpenAsync(cancellationToken);
                 }
@@ -238,7 +298,118 @@ public sealed partial class BackupService(
         throw lastError ?? new IOException("Database snapshot failed.");
     }
 
-    private string ResolveDatabasePath()
+    private async Task SnapshotSqlServerAsync(string bakPath, CancellationToken cancellationToken)
+    {
+        var connectionString = configuration.GetConnectionString("Modiresho")
+            ?? throw new InvalidOperationException("Connection string Modiresho is missing.");
+
+        var builder = new SqlConnectionStringBuilder(connectionString);
+        var databaseName = builder.InitialCatalog;
+        if (string.IsNullOrWhiteSpace(databaseName))
+        {
+            throw new InvalidOperationException("SQL Server connection string must include a database name.");
+        }
+
+        var dir = Path.GetDirectoryName(bakPath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        if (File.Exists(bakPath))
+        {
+            File.Delete(bakPath);
+        }
+
+        var escapedPath = bakPath.Replace("'", "''", StringComparison.Ordinal);
+        var sql = $"""
+            BACKUP DATABASE [{databaseName}] TO DISK = N'{escapedPath}'
+            WITH FORMAT, INIT, COPY_ONLY, NAME = N'Sherkatyar-Backup', SKIP, NOREWIND, NOUNLOAD, STATS = 5;
+            """;
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand(sql, connection) { CommandTimeout = 600 };
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private async Task RestoreSqliteAsync(string dbSource, CancellationToken cancellationToken)
+    {
+        await using (var scope = scopeFactory.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModireshoDbContext>();
+            await db.Database.CloseConnectionAsync();
+        }
+
+        SqliteConnection.ClearAllPools();
+
+        var databasePath = ResolveSqliteDatabasePath();
+        var dbDir = Path.GetDirectoryName(databasePath)!;
+        Directory.CreateDirectory(dbDir);
+        File.Copy(dbSource, databasePath, overwrite: true);
+        await Task.CompletedTask;
+    }
+
+    private async Task RestoreSqlServerAsync(string bakSource, CancellationToken cancellationToken)
+    {
+        await using (var scope = scopeFactory.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModireshoDbContext>();
+            await db.Database.CloseConnectionAsync();
+        }
+
+        SqlConnection.ClearAllPools();
+
+        var connectionString = configuration.GetConnectionString("Modiresho")
+            ?? throw new InvalidOperationException("Connection string Modiresho is missing.");
+
+        var builder = new SqlConnectionStringBuilder(connectionString);
+        var databaseName = builder.InitialCatalog;
+        if (string.IsNullOrWhiteSpace(databaseName))
+        {
+            throw new InvalidOperationException("SQL Server connection string must include a database name.");
+        }
+
+        builder.InitialCatalog = "master";
+        var escapedBak = bakSource.Replace("'", "''", StringComparison.Ordinal);
+
+        await using var connection = new SqlConnection(builder.ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        await ExecuteSqlServerCommandAsync(
+            connection,
+            $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;",
+            cancellationToken);
+
+        try
+        {
+            await ExecuteSqlServerCommandAsync(
+                connection,
+                $"""
+                RESTORE DATABASE [{databaseName}] FROM DISK = N'{escapedBak}'
+                WITH REPLACE, RECOVERY, STATS = 5;
+                """,
+                cancellationToken);
+        }
+        finally
+        {
+            await ExecuteSqlServerCommandAsync(
+                connection,
+                $"ALTER DATABASE [{databaseName}] SET MULTI_USER;",
+                cancellationToken);
+        }
+    }
+
+    private static async Task ExecuteSqlServerCommandAsync(
+        SqlConnection connection,
+        string sql,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new SqlCommand(sql, connection) { CommandTimeout = 600 };
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private string ResolveSqliteDatabasePath()
     {
         var connectionString = configuration.GetConnectionString("Modiresho") ?? "Data Source=modiresho.db";
         var builder = new SqliteConnectionStringBuilder(connectionString);
@@ -286,3 +457,10 @@ public sealed partial class BackupService(
 }
 
 public sealed record BackupInfo(string FileName, long SizeBytes, DateTime CreatedUtc);
+
+internal sealed class BackupArchiveManifest
+{
+    public string DatabaseProvider { get; init; } = "Sqlite";
+
+    public string DatabaseFileName { get; init; } = "modiresho.db";
+}
