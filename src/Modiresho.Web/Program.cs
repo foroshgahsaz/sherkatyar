@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Modiresho.Web.Auth;
 using Modiresho.Web.Components;
@@ -8,7 +9,18 @@ using Modiresho.Web.Data;
 using Modiresho.Web.Services;
 using Modiresho.Web.Workspace;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = WindowsServiceHelpers.IsWindowsService()
+        ? AppContext.BaseDirectory
+        : Directory.GetCurrentDirectory(),
+});
+
+if (OperatingSystem.IsWindows())
+{
+    builder.Host.UseWindowsService(options => options.ServiceName = "Sherkatyar");
+}
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents(options =>

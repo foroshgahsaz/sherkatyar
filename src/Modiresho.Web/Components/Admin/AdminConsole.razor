@@ -104,7 +104,12 @@
 
     <section id="backups" class="admin-panel">
         <h2>بک‌آپ و بازیابی</h2>
-        <p class="admin-hint">بک‌آپ خودکار هر @BackupIntervalHours ساعت (نگهداری @BackupRetentionCount فایل). شامل پایگاه داده و فایل‌های آپلودشده.</p>
+        <p class="admin-hint">
+            پایگاه فعلی: <strong>@Backup.DatabaseProviderLabel</strong>.
+            بک‌آپ خودکار هر @BackupIntervalHours ساعت (نگهداری @BackupRetentionCount فایل) — شامل دیتابیس
+            @(_backupUsesSql ? "فایل .bak (BACKUP DATABASE)" : "SQLite") و پوشه آپلودها.
+            بازیابی SQL: سرویس را بعد از اتمام ری‌استارت کنید.
+        </p>
         @if (!string.IsNullOrEmpty(_backupMessage))
         {
             <p class="login-error">@_backupMessage</p>
@@ -327,6 +332,7 @@
     private bool _backupBusy;
     private int BackupIntervalHours => Math.Max(1, BackupSettings.Value.IntervalHours);
     private int BackupRetentionCount => Math.Max(1, BackupSettings.Value.RetentionCount);
+    private bool _backupUsesSql => Backup.DatabaseProviderLabel == "SQL Server";
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
 
